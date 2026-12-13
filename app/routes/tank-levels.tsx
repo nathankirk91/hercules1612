@@ -17,11 +17,14 @@ import { canReviewRuns } from "~/lib/roles";
 import {
   canEditTankLevelsForDay,
   canManageTanks,
-  overCapacityWarning,
+  operatorDisplayName,
+  tankLevelWarnings,
 } from "~/lib/tank-levels";
+import { hydrateTankPhotoFields } from "~/lib/tank-levels-photos.server";
 import { tankDaySaveSchema } from "~/lib/tank-levels.schema";
 import {
   getTankDaySummary,
+  listTankDayAudits,
   listTankDayRows,
   saveTankDayLevels,
   seedDefaultTanks,
@@ -30,10 +33,10 @@ import { redirectWithToast } from "~/lib/toast.server";
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: pageTitle("Tank levels") },
+    { title: pageTitle("Tank checklist") },
     {
       name: "description",
-      content: "Log daily bulk tank levels in kilograms.",
+      content: "Mobile checklist for daily bulk tank levels in kilograms.",
     },
   ];
 }
@@ -43,17 +46,19 @@ export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const day = parseYmd(url.searchParams.get("date")) ?? melbourneDateYmd();
   const today = melbourneDateYmd();
+  const confirmed = url.searchParams.get("confirmed") === "1";
 
-  // First visit: ensure roster exists so the day grid is useful immediately.
   const summaryBefore = await getTankDaySummary(day);
   if (summaryBefore.totalActive === 0) {
     await seedDefaultTanks();
   }
 
-  const [rows, summary, pendingCount] = await Promise.all([
+  const canManage = canManageTanks(user.role);
+  const [rows, summary, pendingCount, audits] = await Promise.all([
     listTankDayRows(day),
     getTankDaySummary(day),
     canReviewRuns(user.role) ? countPendingRuns() : Promise.resolve(0),
+    canManage ? listTankDayAudits(day) : Promise.resolve([]),
   ]);
 
   return {
@@ -63,33 +68,55 @@ export async function loader({ request }: Route.LoaderArgs) {
     rows,
     summary,
     pendingCount,
+    audits,
+    confirmed,
     canEdit: canEditTankLevelsForDay(user.role, day, today),
-    canManage: canManageTanks(user.role),
+    canManage,
+    operatorName: operatorDisplayName(user),
   };
 }
 
 export async function action({ request }: Route.ActionArgs) {
   const user = await requireUser(request, "/tank-levels");
   const formData = await request.formData();
+
+  const photoHydration = await hydrateTankPhotoFields(formData);
+  if (photoHydration.error) {
+    return data(
+      {
+        result: null,
+        formError: photoHydration.error,
+        message: null,
+        warnings: {},
+      },
+      { status: 400 },
+    );
+  }
+
   const submission = parseWithZod(formData, { schema: tankDaySaveSchema });
 
   if (submission.status !== "success") {
     return data(
-      { result: submission.reply(), formError: null, message: null, warnings: {} },
+      {
+        result: submission.reply(),
+        formError: null,
+        message: null,
+        warnings: {},
+      },
       { status: 400 },
     );
   }
 
   const today = melbourneDateYmd();
-  const { day, entries } = submission.value;
+  const { day, entries, intent } = submission.value;
 
   if (!canEditTankLevelsForDay(user.role, day, today)) {
     return data(
       {
         result: submission.reply({
-          formErrors: ["Only admins can edit previous days."],
+          formErrors: ["Only managers can edit previous days."],
         }),
-        formError: "Only admins can edit previous days.",
+        formError: "Only managers can edit previous days.",
         message: null,
         warnings: {},
       },
@@ -98,16 +125,51 @@ export async function action({ request }: Route.ActionArgs) {
   }
 
   const rows = await listTankDayRows(day);
-  const capacityById = new Map(rows.map((row) => [row.id, row.capacityKg]));
-  const warnings: Record<string, string> = {};
+  const rowById = new Map(rows.map((row) => [row.id, row]));
+  const warnings: Record<string, string[]> = {};
   for (const entry of entries) {
-    const capacity = capacityById.get(entry.tankId);
-    if (capacity == null) {
+    const row = rowById.get(entry.tankId);
+    if (!row) {
       continue;
     }
-    const warn = overCapacityWarning(entry.levelKg, capacity);
-    if (warn) {
-      warnings[entry.tankId] = warn;
+    const list = tankLevelWarnings({
+      levelKg: entry.levelKg,
+      capacityKg: row.capacityKg,
+      lowLimitKg: row.lowLimitKg,
+      highLimitKg: row.highLimitKg,
+      yesterdayKg: row.yesterdayKg,
+    });
+    if (list.length > 0) {
+      warnings[entry.tankId] = list;
+    }
+  }
+
+  if (intent === "confirm") {
+    // Merge submitted levels with already-persisted ones for completeness check.
+    const afterLevels = new Map(
+      rows.map((row) => [row.id, row.levelKg] as const),
+    );
+    for (const entry of entries) {
+      afterLevels.set(entry.tankId, entry.levelKg);
+    }
+    const missing = rows.filter((row) => afterLevels.get(row.id) == null);
+    if (missing.length > 0) {
+      return data(
+        {
+          result: submission.reply({
+            formErrors: [
+              `Confirm needs every tank logged — ${missing.length} still blank.`,
+            ],
+          }),
+          formError: `Confirm needs every tank logged — ${missing.length} still blank (${missing
+            .slice(0, 5)
+            .map((row) => row.code)
+            .join(", ")}${missing.length > 5 ? "…" : ""}).`,
+          message: null,
+          warnings,
+        },
+        { status: 400 },
+      );
     }
   }
 
@@ -135,7 +197,7 @@ export async function action({ request }: Route.ActionArgs) {
     );
   }
 
-  if (saved === 0) {
+  if (saved === 0 && intent !== "confirm") {
     return {
       result: submission.reply(),
       formError: null,
@@ -144,12 +206,18 @@ export async function action({ request }: Route.ActionArgs) {
     };
   }
 
-  // Redirect so the loader remounts with persisted values (uncontrolled
-  // inputs only pick up new defaultValue after a fresh navigation).
-  return redirectWithToast(`/tank-levels?date=${encodeURIComponent(day)}`, {
+  const qs = new URLSearchParams({ date: day });
+  if (intent === "confirm") {
+    qs.set("confirmed", "1");
+  }
+
+  return redirectWithToast(`/tank-levels?${qs.toString()}`, {
     type: "success",
-    title: "Tank levels saved",
-    description: `Saved ${saved} tank level${saved === 1 ? "" : "s"}.`,
+    title: intent === "confirm" ? "Day confirmed" : "Tank levels saved",
+    description:
+      intent === "confirm"
+        ? `Checklist confirmed for ${formatMelbourneYmd(day) ?? day}.`
+        : `Saved ${saved} tank level${saved === 1 ? "" : "s"}.`,
   });
 }
 
@@ -157,30 +225,44 @@ export default function TankLevelsPage({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
-  const { user, day, rows, summary, pendingCount, canEdit, canManage } =
-    loaderData;
-  const dayLabel = formatMelbourneYmd(day) ?? day;
+  const {
+    user,
+    day,
+    today,
+    rows,
+    summary,
+    pendingCount,
+    audits,
+    confirmed,
+    canEdit,
+    canManage,
+    operatorName,
+  } = loaderData;
 
   return (
     <div className="app-shell">
       <AppHeader user={user} pendingCount={pendingCount} />
       <main className="app-main">
-        <section className="mb-6 max-w-2xl sm:mb-8">
+        <section className="mb-4 max-w-2xl sm:mb-6">
           <h1 className="font-heading text-3xl font-semibold tracking-tight text-brand-navy sm:text-4xl">
             Tank levels
           </h1>
           <p className="mt-2 text-muted-foreground">
-            Daily bulk tank readings for {dayLabel}. Leave tanks blank if not
-            measured yet — you can finish the day later.
+            One kg reading per tank per Melbourne day. Operators log today;
+            managers can edit past days (audited) and export months.
           </p>
         </section>
 
         <TankLevelsDayForm
           day={day}
+          today={today}
+          operatorName={operatorName}
           rows={rows}
+          audits={audits}
           canEdit={canEdit}
           canManage={canManage}
           loggedCount={summary.loggedCount}
+          confirmed={confirmed}
           lastResult={actionData?.result}
           formError={actionData?.formError}
           message={actionData?.message}

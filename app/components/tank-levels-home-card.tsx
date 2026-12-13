@@ -43,7 +43,7 @@ export function TankLevelsHomeCard({ summary, className }: Props) {
             </CardDescription>
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link to={href}>Open day log</Link>
+            <Link to={href}>Open checklist</Link>
           </Button>
         </div>
       </CardHeader>

@@ -1,11 +1,19 @@
 import { getPrisma } from "~/lib/db.server";
-import { DEFAULT_TANKS, summarizeTankDay } from "~/lib/tank-levels";
+import {
+  buildTankMonthCsv,
+  daysInYearMonth,
+  DEFAULT_TANKS,
+  previousYmd,
+  summarizeTankDay,
+} from "~/lib/tank-levels";
 
 export type TankRecord = {
   id: string;
   code: string;
   product: string;
   capacityKg: number;
+  lowLimitKg: number | null;
+  highLimitKg: number | null;
   sortOrder: number;
   isActive: boolean;
 };
@@ -15,18 +23,46 @@ export type TankLevelReadingRecord = {
   tankId: string;
   day: string;
   levelKg: number;
+  note: string | null;
+  photoDataUrl: string | null;
   recordedById: string | null;
   updatedAt: Date;
 };
 
 export type TankDayRow = TankRecord & {
   levelKg: number | null;
+  note: string | null;
+  photoDataUrl: string | null;
+  yesterdayKg: number | null;
   readingId: string | null;
   readingUpdatedAt: Date | null;
+  recordedByName: string | null;
 };
 
 export type TankDaySummary = ReturnType<typeof summarizeTankDay> & {
   date: string;
+};
+
+export type TankLevelAuditRow = {
+  id: string;
+  tankId: string;
+  tankCode: string;
+  day: string;
+  editedAt: Date;
+  editorName: string | null;
+  oldLevelKg: number | null;
+  newLevelKg: number;
+  oldNote: string | null;
+  newNote: string | null;
+};
+
+export type TankMonthGrid = {
+  year: number;
+  month: number;
+  days: string[];
+  tanks: Array<{ id: string; code: string; product: string }>;
+  /** `${day}|${tankId}` → level kg */
+  levels: Map<string, number | null>;
 };
 
 async function ensureTankLevelsSchemaReady(): Promise<void> {
@@ -50,6 +86,11 @@ export async function seedDefaultTanks(): Promise<number> {
       select: { id: true },
     });
 
+    const limits = {
+      lowLimitKg: tank.lowLimitKg ?? null,
+      highLimitKg: tank.highLimitKg ?? null,
+    };
+
     if (existing) {
       await prisma.tank.update({
         where: { code: tank.code },
@@ -57,6 +98,7 @@ export async function seedDefaultTanks(): Promise<number> {
           product: tank.product,
           capacityKg: tank.capacityKg,
           sortOrder: tank.sortOrder,
+          ...limits,
         },
       });
     } else {
@@ -67,6 +109,7 @@ export async function seedDefaultTanks(): Promise<number> {
           capacityKg: tank.capacityKg,
           sortOrder: tank.sortOrder,
           isActive: true,
+          ...limits,
         },
       });
     }
@@ -94,6 +137,8 @@ export async function listTanks(options?: {
       code: true,
       product: true,
       capacityKg: true,
+      lowLimitKg: true,
+      highLimitKg: true,
       sortOrder: true,
       isActive: true,
     },
@@ -110,6 +155,9 @@ export async function listTankDayRows(day: string): Promise<TankDayRow[]> {
 
   await ensureTankLevelsSchemaReady();
 
+  const yesterday = previousYmd(day);
+  const days = yesterday ? [day, yesterday] : [day];
+
   const tanks = await prisma.tank.findMany({
     where: { isActive: true },
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
@@ -118,32 +166,54 @@ export async function listTankDayRows(day: string): Promise<TankDayRow[]> {
       code: true,
       product: true,
       capacityKg: true,
+      lowLimitKg: true,
+      highLimitKg: true,
       sortOrder: true,
       isActive: true,
       readings: {
-        where: { day },
+        where: { day: { in: days } },
         select: {
           id: true,
+          day: true,
           levelKg: true,
+          note: true,
+          photoDataUrl: true,
           updatedAt: true,
+          recordedBy: {
+            select: { name: true, email: true },
+          },
         },
-        take: 1,
       },
     },
   });
 
   return tanks.map((tank) => {
-    const reading = tank.readings[0] ?? null;
+    const todayReading =
+      tank.readings.find((reading) => reading.day === day) ?? null;
+    const yesterdayReading =
+      yesterday == null
+        ? null
+        : (tank.readings.find((reading) => reading.day === yesterday) ??
+          null);
+    const recordedBy = todayReading?.recordedBy;
     return {
       id: tank.id,
       code: tank.code,
       product: tank.product,
       capacityKg: tank.capacityKg,
+      lowLimitKg: tank.lowLimitKg,
+      highLimitKg: tank.highLimitKg,
       sortOrder: tank.sortOrder,
       isActive: tank.isActive,
-      levelKg: reading?.levelKg ?? null,
-      readingId: reading?.id ?? null,
-      readingUpdatedAt: reading?.updatedAt ?? null,
+      levelKg: todayReading?.levelKg ?? null,
+      note: todayReading?.note ?? null,
+      photoDataUrl: todayReading?.photoDataUrl ?? null,
+      yesterdayKg: yesterdayReading?.levelKg ?? null,
+      readingId: todayReading?.id ?? null,
+      readingUpdatedAt: todayReading?.updatedAt ?? null,
+      recordedByName: recordedBy
+        ? (recordedBy.name?.trim() || recordedBy.email)
+        : null,
     };
   });
 }
@@ -187,7 +257,12 @@ export async function getTankDaySummary(day: string): Promise<TankDaySummary> {
 
 export async function saveTankDayLevels(args: {
   day: string;
-  entries: Array<{ tankId: string; levelKg: number }>;
+  entries: Array<{
+    tankId: string;
+    levelKg: number;
+    note?: string | null;
+    photoDataUrl?: string | null;
+  }>;
   recordedById: string;
 }): Promise<{ saved: number }> {
   const prisma = getPrisma();
@@ -207,38 +282,200 @@ export async function saveTankDayLevels(args: {
     select: { id: true },
   });
   const activeIds = new Set(activeTanks.map((tank) => tank.id));
+  const eligible = args.entries.filter((entry) => activeIds.has(entry.tankId));
 
-  let saved = 0;
-  await prisma.$transaction(
-    args.entries
-      .filter((entry) => activeIds.has(entry.tankId))
-      .map((entry) =>
-        prisma.tankLevelReading.upsert({
-          where: {
-            tankId_day: { tankId: entry.tankId, day: args.day },
-          },
-          create: {
+  if (eligible.length === 0) {
+    return { saved: 0 };
+  }
+
+  const existing = await prisma.tankLevelReading.findMany({
+    where: {
+      day: args.day,
+      tankId: { in: eligible.map((entry) => entry.tankId) },
+    },
+    select: {
+      id: true,
+      tankId: true,
+      levelKg: true,
+      note: true,
+      photoDataUrl: true,
+    },
+  });
+  const existingByTank = new Map(
+    existing.map((row) => [row.tankId, row] as const),
+  );
+
+  await prisma.$transaction(async (tx) => {
+    for (const entry of eligible) {
+      const prior = existingByTank.get(entry.tankId);
+      const nextNote =
+        entry.note !== undefined ? entry.note : (prior?.note ?? null);
+      // Empty string / null photo field means "leave existing" unless explicit clear.
+      // Undefined = leave; null = clear; non-empty = set.
+      let nextPhoto = prior?.photoDataUrl ?? null;
+      if (entry.photoDataUrl !== undefined) {
+        nextPhoto =
+          entry.photoDataUrl && entry.photoDataUrl.length > 0
+            ? entry.photoDataUrl
+            : prior?.photoDataUrl ?? null;
+      }
+
+      const reading = await tx.tankLevelReading.upsert({
+        where: {
+          tankId_day: { tankId: entry.tankId, day: args.day },
+        },
+        create: {
+          tankId: entry.tankId,
+          day: args.day,
+          levelKg: entry.levelKg,
+          note: nextNote,
+          photoDataUrl: nextPhoto,
+          recordedById: args.recordedById,
+        },
+        update: {
+          levelKg: entry.levelKg,
+          note: nextNote,
+          photoDataUrl: nextPhoto,
+          recordedById: args.recordedById,
+        },
+        select: { id: true },
+      });
+
+      const levelChanged = !prior || prior.levelKg !== entry.levelKg;
+      const noteChanged = (prior?.note ?? null) !== (nextNote ?? null);
+      if (levelChanged || noteChanged || !prior) {
+        await tx.tankLevelReadingAudit.create({
+          data: {
+            readingId: reading.id,
             tankId: entry.tankId,
             day: args.day,
-            levelKg: entry.levelKg,
-            recordedById: args.recordedById,
+            editedById: args.recordedById,
+            oldLevelKg: prior?.levelKg ?? null,
+            newLevelKg: entry.levelKg,
+            oldNote: prior?.note ?? null,
+            newNote: nextNote ?? null,
           },
-          update: {
-            levelKg: entry.levelKg,
-            recordedById: args.recordedById,
-          },
-        }),
-      ),
-  );
-  saved = args.entries.filter((entry) => activeIds.has(entry.tankId)).length;
+        });
+      }
+    }
+  });
 
-  return { saved };
+  return { saved: eligible.length };
+}
+
+export async function listTankDayAudits(
+  day: string,
+): Promise<TankLevelAuditRow[]> {
+  const prisma = getPrisma();
+  if (!prisma) {
+    return [];
+  }
+
+  await ensureTankLevelsSchemaReady();
+
+  const rows = await prisma.tankLevelReadingAudit.findMany({
+    where: { day },
+    orderBy: { editedAt: "desc" },
+    take: 100,
+    select: {
+      id: true,
+      tankId: true,
+      day: true,
+      editedAt: true,
+      oldLevelKg: true,
+      newLevelKg: true,
+      oldNote: true,
+      newNote: true,
+      tank: { select: { code: true } },
+      editedBy: { select: { name: true, email: true } },
+    },
+  });
+
+  return rows.map((row) => ({
+    id: row.id,
+    tankId: row.tankId,
+    tankCode: row.tank.code,
+    day: row.day,
+    editedAt: row.editedAt,
+    editorName: row.editedBy
+      ? row.editedBy.name?.trim() || row.editedBy.email
+      : null,
+    oldLevelKg: row.oldLevelKg,
+    newLevelKg: row.newLevelKg,
+    oldNote: row.oldNote,
+    newNote: row.newNote,
+  }));
+}
+
+export async function getTankMonthGrid(args: {
+  year: number;
+  month: number;
+}): Promise<TankMonthGrid> {
+  const prisma = getPrisma();
+  const days = daysInYearMonth(args.year, args.month);
+  if (!prisma) {
+    return {
+      year: args.year,
+      month: args.month,
+      days,
+      tanks: [],
+      levels: new Map(),
+    };
+  }
+
+  await ensureTankLevelsSchemaReady();
+
+  const tanks = await prisma.tank.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+    select: { id: true, code: true, product: true },
+  });
+
+  const readings = await prisma.tankLevelReading.findMany({
+    where: {
+      day: { in: days },
+      tankId: { in: tanks.map((tank) => tank.id) },
+    },
+    select: { day: true, tankId: true, levelKg: true },
+  });
+
+  const levels = new Map<string, number | null>();
+  for (const reading of readings) {
+    levels.set(`${reading.day}|${reading.tankId}`, reading.levelKg);
+  }
+
+  return {
+    year: args.year,
+    month: args.month,
+    days,
+    tanks,
+    levels,
+  };
+}
+
+export function tankMonthGridToCsv(grid: TankMonthGrid): string {
+  const levelByDayTank = new Map<string, number | null>();
+  for (const day of grid.days) {
+    for (const tank of grid.tanks) {
+      levelByDayTank.set(
+        `${day}|${tank.code}`,
+        grid.levels.get(`${day}|${tank.id}`) ?? null,
+      );
+    }
+  }
+  return buildTankMonthCsv({
+    days: grid.days,
+    tanks: grid.tanks,
+    levelByDayTank,
+  });
 }
 
 export async function createTank(args: {
   code: string;
   product: string;
   capacityKg: number;
+  lowLimitKg?: number | null;
+  highLimitKg?: number | null;
   sortOrder: number;
   isActive: boolean;
 }): Promise<TankRecord> {
@@ -255,6 +492,8 @@ export async function createTank(args: {
         code: args.code,
         product: args.product,
         capacityKg: args.capacityKg,
+        lowLimitKg: args.lowLimitKg ?? null,
+        highLimitKg: args.highLimitKg ?? null,
         sortOrder: args.sortOrder,
         isActive: args.isActive,
       },
@@ -263,6 +502,8 @@ export async function createTank(args: {
         code: true,
         product: true,
         capacityKg: true,
+        lowLimitKg: true,
+        highLimitKg: true,
         sortOrder: true,
         isActive: true,
       },
@@ -283,6 +524,8 @@ export async function updateTank(args: {
   code: string;
   product: string;
   capacityKg: number;
+  lowLimitKg?: number | null;
+  highLimitKg?: number | null;
   sortOrder: number;
   isActive: boolean;
 }): Promise<TankRecord> {
@@ -300,6 +543,8 @@ export async function updateTank(args: {
         code: args.code,
         product: args.product,
         capacityKg: args.capacityKg,
+        lowLimitKg: args.lowLimitKg ?? null,
+        highLimitKg: args.highLimitKg ?? null,
         sortOrder: args.sortOrder,
         isActive: args.isActive,
       },
@@ -308,6 +553,8 @@ export async function updateTank(args: {
         code: true,
         product: true,
         capacityKg: true,
+        lowLimitKg: true,
+        highLimitKg: true,
         sortOrder: true,
         isActive: true,
       },

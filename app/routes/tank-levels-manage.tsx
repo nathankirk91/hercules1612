@@ -79,6 +79,8 @@ export async function action({ request }: Route.ActionArgs) {
           code: value.code,
           product: value.product,
           capacityKg: value.capacityKg,
+          lowLimitKg: value.lowLimitKg ?? null,
+          highLimitKg: value.highLimitKg ?? null,
           sortOrder: value.sortOrder,
           isActive: value.isActive ?? true,
         });
@@ -97,6 +99,8 @@ export async function action({ request }: Route.ActionArgs) {
         code: value.code,
         product: value.product,
         capacityKg: value.capacityKg,
+        lowLimitKg: value.lowLimitKg ?? null,
+        highLimitKg: value.highLimitKg ?? null,
         sortOrder: value.sortOrder,
         isActive: value.isActive ?? false,
       });
@@ -193,6 +197,30 @@ export default function TankLevelsManagePage({
                     required
                     className="h-11"
                   />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="new-low">Low limit (kg)</Label>
+                    <Input
+                      id="new-low"
+                      name="lowLimitKg"
+                      type="number"
+                      min={0}
+                      step={1}
+                      className="h-11"
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="new-high">High limit (kg)</Label>
+                    <Input
+                      id="new-high"
+                      name="highLimitKg"
+                      type="number"
+                      min={0}
+                      step={1}
+                      className="h-11"
+                    />
+                  </div>
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="new-sort">Sort order</Label>
@@ -302,6 +330,30 @@ export default function TankLevelsManagePage({
                         type="number"
                         step={1}
                         defaultValue={tank.sortOrder}
+                        className="h-11"
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor={`low-${tank.id}`}>Low limit (kg)</Label>
+                      <Input
+                        id={`low-${tank.id}`}
+                        name="lowLimitKg"
+                        type="number"
+                        min={0}
+                        step={1}
+                        defaultValue={tank.lowLimitKg ?? ""}
+                        className="h-11"
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor={`high-${tank.id}`}>High limit (kg)</Label>
+                      <Input
+                        id={`high-${tank.id}`}
+                        name="highLimitKg"
+                        type="number"
+                        min={0}
+                        step={1}
+                        defaultValue={tank.highLimitKg ?? ""}
                         className="h-11"
                       />
                     </div>

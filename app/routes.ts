@@ -23,6 +23,7 @@ export default [
   ),
   route("inspections", "routes/inspections.tsx"),
   route("tank-levels", "routes/tank-levels.tsx"),
+  route("tank-levels/month", "routes/tank-levels-month.tsx"),
   route("tank-levels/manage", "routes/tank-levels-manage.tsx"),
   route("permits", "routes/permits.tsx"),
   route("permits/dashboard", "routes/permits-dashboard.tsx"),

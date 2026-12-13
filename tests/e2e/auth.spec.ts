@@ -69,6 +69,13 @@ test.describe("authentication gates", () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
+  test("tank levels month page redirects unauthenticated users to login", async ({
+    page,
+  }) => {
+    await page.goto("/tank-levels/month");
+    await expect(page).toHaveURL(/\/login/);
+  });
+
   test("login form shows validation errors for empty submit", async ({
     page,
   }) => {
