@@ -121,6 +121,7 @@ model User {
   roleAssignments            UserRoleAssignment[]
   assignedRolesBy            UserRoleAssignment[] @relation("RoleAssignedBy")
   tankLevelReadings          TankLevelReading[]  @relation("TankLevelRecordedBy")
+  tankLevelReadingAudits     TankLevelReadingAudit[] @relation("TankLevelEditedBy")
 
   @@map("users")
 }
@@ -513,11 +514,16 @@ model Tank {
   code        String   @unique
   product     String
   capacityKg  Int      @map("capacity_kg")
+  /// Optional soft low limit (kg) for operator warnings.
+  lowLimitKg  Int?     @map("low_limit_kg")
+  /// Optional soft high limit (kg) for operator warnings.
+  highLimitKg Int?     @map("high_limit_kg")
   sortOrder   Int      @default(0) @map("sort_order")
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   readings    TankLevelReading[]
+  audits      TankLevelReadingAudit[]
 
   @@index([isActive, sortOrder])
   @@map("tanks")
@@ -530,13 +536,39 @@ model TankLevelReading {
   tank         Tank     @relation(fields: [tankId], references: [id], onDelete: Restrict)
   day          String
   levelKg      Int      @map("level_kg")
+  note         String?
+  /// Optional photo as a data URL (capped at upload time; Preview-friendly).
+  photoDataUrl String?  @map("photo_data_url") @db.Text
   recordedById String?  @map("recorded_by_id")
   recordedBy   User?    @relation("TankLevelRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  audits       TankLevelReadingAudit[]
 
   @@unique([tankId, day])
   @@index([day])
   @@index([day, tankId])
   @@map("tank_level_readings")
+}
+
+/// Audit row when a reading is created or level/note changes.
+model TankLevelReadingAudit {
+  id         String   @id @default(cuid())
+  readingId  String?  @map("reading_id")
+  reading    TankLevelReading? @relation(fields: [readingId], references: [id], onDelete: SetNull)
+  tankId     String   @map("tank_id")
+  tank       Tank     @relation(fields: [tankId], references: [id], onDelete: Restrict)
+  day        String
+  editedById String?  @map("edited_by_id")
+  editedBy   User?    @relation("TankLevelEditedBy", fields: [editedById], references: [id], onDelete: SetNull)
+  editedAt   DateTime @default(now()) @map("edited_at") @db.Timestamptz(6)
+  oldLevelKg Int?     @map("old_level_kg")
+  newLevelKg Int      @map("new_level_kg")
+  oldNote    String?  @map("old_note")
+  newNote    String?  @map("new_note")
+
+  @@index([day])
+  @@index([tankId, day])
+  @@index([readingId])
+  @@map("tank_level_reading_audits")
 }

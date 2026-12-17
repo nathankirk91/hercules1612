@@ -223,6 +223,10 @@ async function main() {
       where: { code: tank.code },
       select: { id: true },
     });
+    const limits = {
+      lowLimitKg: tank.lowLimitKg ?? null,
+      highLimitKg: tank.highLimitKg ?? null,
+    };
     if (existing) {
       await prisma.tank.update({
         where: { code: tank.code },
@@ -230,6 +234,7 @@ async function main() {
           product: tank.product,
           capacityKg: tank.capacityKg,
           sortOrder: tank.sortOrder,
+          ...limits,
         },
       });
     } else {
@@ -240,6 +245,7 @@ async function main() {
           capacityKg: tank.capacityKg,
           sortOrder: tank.sortOrder,
           isActive: true,
+          ...limits,
         },
       });
     }

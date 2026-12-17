@@ -45,6 +45,15 @@ window.addEventListener("unhandledrejection", (event) => {
   }
 });
 
+// Register the app service worker for PWA installability (push + fetch).
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch((error) => {
+      console.warn("Service worker registration failed", error);
+    });
+  });
+}
+
 startTransition(() => {
   hydrateRoot(
     document,

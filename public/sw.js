@@ -68,3 +68,9 @@ self.addEventListener("activate", (event) => {
   console.log("SW: activate event");
   event.waitUntil(self.clients.claim());
 });
+
+// Network-first passthrough so Chromium treats the SW as a valid
+// installability controller (online-first app; no offline shell cache).
+self.addEventListener("fetch", (event) => {
+  event.respondWith(fetch(event.request));
+});

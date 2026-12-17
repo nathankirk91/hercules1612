@@ -657,12 +657,16 @@ async function ensureInspectionSchemaOnce(): Promise<void> {
       "code" TEXT NOT NULL,
       "product" TEXT NOT NULL,
       "capacity_kg" INTEGER NOT NULL,
+      "low_limit_kg" INTEGER,
+      "high_limit_kg" INTEGER,
       "sort_order" INTEGER NOT NULL DEFAULT 0,
       "is_active" BOOLEAN NOT NULL DEFAULT true,
       "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updated_at" TIMESTAMPTZ(6) NOT NULL,
       CONSTRAINT "tanks_pkey" PRIMARY KEY ("id")
     )`,
+    `ALTER TABLE "tanks" ADD COLUMN IF NOT EXISTS "low_limit_kg" INTEGER`,
+    `ALTER TABLE "tanks" ADD COLUMN IF NOT EXISTS "high_limit_kg" INTEGER`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "tanks_code_key" ON "tanks"("code")`,
     `CREATE INDEX IF NOT EXISTS "tanks_is_active_sort_order_idx"
       ON "tanks"("is_active", "sort_order")`,
@@ -671,11 +675,15 @@ async function ensureInspectionSchemaOnce(): Promise<void> {
       "tank_id" TEXT NOT NULL,
       "day" TEXT NOT NULL,
       "level_kg" INTEGER NOT NULL,
+      "note" TEXT,
+      "photo_data_url" TEXT,
       "recorded_by_id" TEXT,
       "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updated_at" TIMESTAMPTZ(6) NOT NULL,
       CONSTRAINT "tank_level_readings_pkey" PRIMARY KEY ("id")
     )`,
+    `ALTER TABLE "tank_level_readings" ADD COLUMN IF NOT EXISTS "note" TEXT`,
+    `ALTER TABLE "tank_level_readings" ADD COLUMN IF NOT EXISTS "photo_data_url" TEXT`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "tank_level_readings_tank_id_day_key"
       ON "tank_level_readings"("tank_id", "day")`,
     `CREATE INDEX IF NOT EXISTS "tank_level_readings_day_idx"
@@ -692,6 +700,43 @@ async function ensureInspectionSchemaOnce(): Promise<void> {
       ALTER TABLE "tank_level_readings"
         ADD CONSTRAINT "tank_level_readings_recorded_by_id_fkey"
         FOREIGN KEY ("recorded_by_id") REFERENCES "users"("id")
+        ON DELETE SET NULL ON UPDATE CASCADE;
+    EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `CREATE TABLE IF NOT EXISTS "tank_level_reading_audits" (
+      "id" TEXT NOT NULL,
+      "reading_id" TEXT,
+      "tank_id" TEXT NOT NULL,
+      "day" TEXT NOT NULL,
+      "edited_by_id" TEXT,
+      "edited_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "old_level_kg" INTEGER,
+      "new_level_kg" INTEGER NOT NULL,
+      "old_note" TEXT,
+      "new_note" TEXT,
+      CONSTRAINT "tank_level_reading_audits_pkey" PRIMARY KEY ("id")
+    )`,
+    `CREATE INDEX IF NOT EXISTS "tank_level_reading_audits_day_idx"
+      ON "tank_level_reading_audits"("day")`,
+    `CREATE INDEX IF NOT EXISTS "tank_level_reading_audits_tank_id_day_idx"
+      ON "tank_level_reading_audits"("tank_id", "day")`,
+    `CREATE INDEX IF NOT EXISTS "tank_level_reading_audits_reading_id_idx"
+      ON "tank_level_reading_audits"("reading_id")`,
+    `DO $$ BEGIN
+      ALTER TABLE "tank_level_reading_audits"
+        ADD CONSTRAINT "tank_level_reading_audits_reading_id_fkey"
+        FOREIGN KEY ("reading_id") REFERENCES "tank_level_readings"("id")
+        ON DELETE SET NULL ON UPDATE CASCADE;
+    EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `DO $$ BEGIN
+      ALTER TABLE "tank_level_reading_audits"
+        ADD CONSTRAINT "tank_level_reading_audits_tank_id_fkey"
+        FOREIGN KEY ("tank_id") REFERENCES "tanks"("id")
+        ON DELETE RESTRICT ON UPDATE CASCADE;
+    EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `DO $$ BEGIN
+      ALTER TABLE "tank_level_reading_audits"
+        ADD CONSTRAINT "tank_level_reading_audits_edited_by_id_fkey"
+        FOREIGN KEY ("edited_by_id") REFERENCES "users"("id")
         ON DELETE SET NULL ON UPDATE CASCADE;
     EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
   ];
