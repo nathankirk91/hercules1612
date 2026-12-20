@@ -22,7 +22,10 @@ const { createInspectionFormSchema } = await import(
 );
 const { parseWithZod } = await import("@conform-to/zod/v4");
 
-function sectionSignaturesFor(questions, value = "JD") {
+const SAMPLE_SIGNATURE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+function sectionSignaturesFor(questions, value = SAMPLE_SIGNATURE) {
   return Object.fromEntries(
     sectionSignatureKeysForQuestions(questions).map((key) => [key, value]),
   );
@@ -112,7 +115,7 @@ const unitQuestions = filterQuestionsForEquipment(
     !parsed.data.answers.some((answer) => answer.questionId === weekly.id),
   );
   assert.ok(parsed.data.sectionSignatures["After start"]);
-  assert.equal(parsed.data.signature, "JD");
+  assert.equal(parsed.data.signature, SAMPLE_SIGNATURE);
 }
 
 {
@@ -271,7 +274,7 @@ const unitQuestions = filterQuestionsForEquipment(
   assert.equal(parsedMissing.success, false);
   const parsedOk = schema.safeParse({
     ...basePayload(responses, applicable),
-    sectionSignatures: { "sec-before": "JD" },
+    sectionSignatures: { "sec-before": SAMPLE_SIGNATURE },
   });
   assert.equal(parsedOk.success, true);
 }
@@ -355,16 +358,39 @@ const unitQuestions = filterQuestionsForEquipment(
   const dotNotation = new FormData();
   dotNotation.set("operatorId", "op-1");
   dotNotation.set("responses.q1", "Yes");
-  dotNotation.set("sectionSignatures.sec-env", "data:image/jpeg;base64,abc");
+  dotNotation.set("sectionSignatures.sec-env", SAMPLE_SIGNATURE);
   const dotParsed = parseWithZod(dotNotation, { schema });
   assert.equal(dotParsed.status, "success");
 
   const bracketNotation = new FormData();
   bracketNotation.set("operatorId", "op-1");
   bracketNotation.set("responses.q1", "Yes");
-  bracketNotation.set("sectionSignatures[sec-env]", "data:image/jpeg;base64,abc");
+  bracketNotation.set("sectionSignatures[sec-env]", SAMPLE_SIGNATURE);
   const bracketParsed = parseWithZod(bracketNotation, { schema });
   assert.equal(bracketParsed.status, "error");
+}
+
+{
+  const schema = createInspectionSchema(FORKLIFT_DAILY_CHECK_TEMPLATE);
+  const applicable = filterQuestionsForContext(
+    FORKLIFT_DAILY_CHECK_TEMPLATE.questions,
+    { isFirstInspectionOfWeek: true },
+  );
+  const responses = fillRequired(applicable);
+  const rejected = schema.safeParse({
+    ...basePayload(responses, applicable),
+    sectionSignatures: sectionSignaturesFor(applicable, "JD"),
+  });
+  assert.equal(rejected.success, false);
+
+  const svg = schema.safeParse({
+    ...basePayload(responses, applicable),
+    sectionSignatures: sectionSignaturesFor(
+      applicable,
+      "data:image/svg+xml;base64,PHN2Zy8+",
+    ),
+  });
+  assert.equal(svg.success, false);
 }
 
 console.log("inspection-schema integration tests passed");

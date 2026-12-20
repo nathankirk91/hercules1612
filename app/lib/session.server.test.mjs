@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const {
+  SESSION_ABSOLUTE_MAX_AGE_SECONDS,
+  SESSION_CREATED_AT_KEY,
   SESSION_MAX_AGE_SECONDS,
   SESSION_REFRESH_INTERVAL_SECONDS,
   SESSION_TOUCHED_AT_KEY,
+  cookieSessionVersion,
   getSession,
   commitSession,
+  isAbsoluteSessionExpired,
   shouldRefreshSessionTouch,
   maybeExtendSession,
 } = await import("./session.server.ts");
@@ -17,6 +21,26 @@ test("SESSION_MAX_AGE_SECONDS is 7 days", () => {
 
 test("SESSION_REFRESH_INTERVAL_SECONDS is 1 day", () => {
   assert.equal(SESSION_REFRESH_INTERVAL_SECONDS, 60 * 60 * 24);
+});
+
+test("SESSION_ABSOLUTE_MAX_AGE_SECONDS is 30 days", () => {
+  assert.equal(SESSION_ABSOLUTE_MAX_AGE_SECONDS, 60 * 60 * 24 * 30);
+});
+
+test("isAbsoluteSessionExpired is false for legacy cookies without createdAt", () => {
+  assert.equal(isAbsoluteSessionExpired(undefined), false);
+});
+
+test("isAbsoluteSessionExpired is true after 30 days", () => {
+  const now = 1_700_000_000_000;
+  const createdAt = now - SESSION_ABSOLUTE_MAX_AGE_SECONDS * 1000;
+  assert.equal(isAbsoluteSessionExpired(createdAt, now), true);
+  assert.equal(isAbsoluteSessionExpired(createdAt + 1, now), false);
+});
+
+test("cookieSessionVersion treats missing values as 0", () => {
+  assert.equal(cookieSessionVersion(undefined), 0);
+  assert.equal(cookieSessionVersion(3), 3);
 });
 
 test("shouldRefreshSessionTouch is true without a prior touch", () => {
@@ -82,6 +106,25 @@ test("maybeExtendSession rewrites cookie once, then skips until interval elapses
 test("maybeExtendSession does nothing when logged out", async () => {
   const headers = await maybeExtendSession(
     new Request("https://example.com/"),
+  );
+  assert.equal(headers, null);
+});
+
+test("maybeExtendSession does not refresh after the absolute lifetime", async () => {
+  const now = 1_700_000_000_000;
+  const session = await getSession(null);
+  session.set("user", { id: "test-user" });
+  session.set(
+    SESSION_CREATED_AT_KEY,
+    now - SESSION_ABSOLUTE_MAX_AGE_SECONDS * 1000,
+  );
+  session.set(SESSION_TOUCHED_AT_KEY, now - SESSION_REFRESH_INTERVAL_SECONDS * 1000);
+  const cookie = await commitSession(session);
+  const headers = await maybeExtendSession(
+    new Request("https://example.com/", {
+      headers: { cookie: cookie.split(";")[0] ?? "" },
+    }),
+    now,
   );
   assert.equal(headers, null);
 });

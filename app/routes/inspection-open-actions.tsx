@@ -10,12 +10,12 @@ import {
 } from "~/lib/inspections.server";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
+  await requireUser(request, `/inspections/${params.inspectionId}`);
+
   const definition = await getInspectionDefinition(params.inspectionId);
   if (!definition || !definition.isAvailable) {
     throw new Response("Inspection not found", { status: 404 });
   }
-
-  await requireUser(request, definition.href);
 
   const url = new URL(request.url);
   const equipmentRef =

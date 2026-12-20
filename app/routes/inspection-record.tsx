@@ -42,14 +42,14 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export async function loader({ request, params }: Route.LoaderArgs) {
-  const definition = await getInspectionDefinition(params.inspectionId);
-  if (!definition || !definition.isAvailable || isPermitInspection(definition)) {
-    throw new Response("Inspection not found", { status: 404 });
-  }
   const user = await requireUser(
     request,
     `/inspections/${params.inspectionId}/records/${params.runId}`,
   );
+  const definition = await getInspectionDefinition(params.inspectionId);
+  if (!definition || !definition.isAvailable || isPermitInspection(definition)) {
+    throw new Response("Inspection not found", { status: 404 });
+  }
   const record = await getInspectionRecordDetail({
     runId: params.runId,
     definition,
@@ -78,14 +78,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
-  const definition = await getInspectionDefinition(params.inspectionId);
-  if (!definition || !definition.isAvailable) {
-    throw new Response("Inspection not found", { status: 404 });
-  }
   const user = await requireUser(
     request,
     `/inspections/${params.inspectionId}/records/${params.runId}`,
   );
+  const definition = await getInspectionDefinition(params.inspectionId);
+  if (!definition || !definition.isAvailable) {
+    throw new Response("Inspection not found", { status: 404 });
+  }
   if (!canReviewRuns(user.role)) {
     return { error: "Only approvers and admins can void a record." };
   }

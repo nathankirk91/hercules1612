@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import assert from "node:assert/strict";
 
 test.describe("authentication gates", () => {
   test("login page renders sign-in form", async ({ page }) => {
@@ -41,6 +42,22 @@ test.describe("authentication gates", () => {
   test("inspection record page redirects to login", async ({ page }) => {
     await page.goto("/inspections/example/records/example");
     await expect(page).toHaveURL(/\/login/);
+  });
+
+  test("unknown inspection id redirects to login instead of 404", async ({
+    page,
+  }) => {
+    const response = await page.goto("/inspections/does-not-exist");
+    await expect(page).toHaveURL(/\/login/);
+    assert.notEqual(response?.status(), 404);
+  });
+
+  test("unknown permit id redirects to login instead of 404", async ({
+    page,
+  }) => {
+    const response = await page.goto("/permits/does-not-exist");
+    await expect(page).toHaveURL(/\/login/);
+    assert.notEqual(response?.status(), 404);
   });
 
   test("inspection section page redirects to login", async ({ page }) => {

@@ -1,6 +1,17 @@
-import { MAX_TANK_PHOTO_DATA_URL_CHARS } from "~/lib/tank-levels";
+import {
+  detectImageKindFromBytes,
+  isAllowedImageDataUrl,
+  mimeTypeForImageKind,
+} from "./image-data-url.ts";
+import { MAX_TANK_PHOTO_DATA_URL_CHARS } from "./tank-levels.ts";
 
 const MAX_PHOTO_BYTES = 280_000;
+const ALLOWED_DECLARED_MIME = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+]);
 
 /**
  * Convert multipart `photoFile.<tankId>` uploads into `photoDataUrl.<tankId>`
@@ -30,14 +41,34 @@ export async function hydrateTankPhotoFields(
       };
     }
 
-    const mime = value.type || "image/jpeg";
-    if (!mime.startsWith("image/")) {
-      return { error: "Photos must be image files." };
+    const declared = (value.type || "").trim().toLowerCase();
+    if (declared && !ALLOWED_DECLARED_MIME.has(declared)) {
+      return { error: "Photos must be PNG, JPEG, or WebP images." };
     }
 
     const buffer = Buffer.from(await value.arrayBuffer());
+    const kind = detectImageKindFromBytes(buffer);
+    if (!kind) {
+      return { error: "Photos must be PNG, JPEG, or WebP images." };
+    }
+    if (declared) {
+      const declaredKind =
+        declared === "image/png"
+          ? "png"
+          : declared === "image/webp"
+            ? "webp"
+            : "jpeg";
+      if (declaredKind !== kind) {
+        return { error: "Photos must be PNG, JPEG, or WebP images." };
+      }
+    }
+
+    const mime = mimeTypeForImageKind(kind);
     const dataUrl = `data:${mime};base64,${buffer.toString("base64")}`;
-    if (dataUrl.length > MAX_TANK_PHOTO_DATA_URL_CHARS) {
+    if (
+      dataUrl.length > MAX_TANK_PHOTO_DATA_URL_CHARS ||
+      !isAllowedImageDataUrl(dataUrl, MAX_TANK_PHOTO_DATA_URL_CHARS)
+    ) {
       return {
         error: "Photo is too large after encoding — try a smaller image.",
       };

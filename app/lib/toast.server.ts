@@ -2,6 +2,7 @@ import { createCookieSessionStorage, data, redirect } from "react-router";
 import { z } from "zod";
 
 import { combineHeaders } from "./headers.ts";
+import { resolveSessionSecrets } from "./session-secret.server.ts";
 
 export const toastKey = "toast";
 
@@ -15,28 +16,13 @@ const ToastSchema = z.object({
 export type Toast = z.infer<typeof ToastSchema>;
 export type ToastInput = z.input<typeof ToastSchema>;
 
-function getSessionSecrets(): string[] {
-  const secret = process.env.SESSION_SECRET;
-  if (secret) {
-    return [secret];
-  }
-
-  if (process.env.NODE_ENV === "production") {
-    console.warn(
-      "SESSION_SECRET is not set. Set it in Vercel env vars for secure sessions.",
-    );
-  }
-
-  return ["dev-only-change-me"];
-}
-
 export const toastSessionStorage = createCookieSessionStorage({
   cookie: {
     name: "__solenis_toast",
     sameSite: "lax",
     path: "/",
     httpOnly: true,
-    secrets: getSessionSecrets(),
+    secrets: resolveSessionSecrets(),
     secure: process.env.NODE_ENV === "production",
   },
 });

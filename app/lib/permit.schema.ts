@@ -8,6 +8,10 @@ import {
   summarizeInspectionAnswers,
   type InspectionDefinition,
 } from "~/lib/inspections";
+import {
+  isAllowedImageDataUrl,
+  MAX_SIGNATURE_DATA_URL_CHARS,
+} from "~/lib/image-data-url";
 import { MAX_PERMIT_SIGNATURE_LENGTH } from "~/lib/permit-form-errors";
 
 function emptyToUndefined(value: unknown) {
@@ -465,6 +469,14 @@ export function createAddAuthorizedPersonnelSchema() {
               "That signature is too large to save. Clear it and sign again with a simpler mark.",
             path: ["authorizedPersonnel", index, "signature"],
           });
+        } else if (
+          !isAllowedImageDataUrl(signature, MAX_SIGNATURE_DATA_URL_CHARS)
+        ) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Sign-off must be a PNG, JPEG, or WebP signature.",
+            path: ["authorizedPersonnel", index, "signature"],
+          });
         }
       });
     })
@@ -505,7 +517,16 @@ export function createPermitSignOffSchema(
     slotKey: slotKeySchema,
     signature: z
       .string({ error: "Signature / initials are required." })
-      .min(1, "Please sign or initial."),
+      .min(1, "Please sign or initial.")
+      .max(
+        MAX_PERMIT_SIGNATURE_LENGTH,
+        "That signature is too large to save. Clear it and sign again with a simpler mark.",
+      )
+      .refine(
+        (value) =>
+          isAllowedImageDataUrl(value, MAX_SIGNATURE_DATA_URL_CHARS),
+        "Please sign or initial.",
+      ),
     siteVerified: z
       .string({ error: "Confirm you inspected the job site." })
       .refine((value) => value === "on", {
@@ -631,6 +652,15 @@ export function createPermitCloseoutSchema(
             code: "custom",
             message:
               "That signature is too large to save. Clear it and sign again with a simpler mark.",
+            path: [key],
+          });
+        } else if (
+          signature &&
+          !isAllowedImageDataUrl(signature, MAX_SIGNATURE_DATA_URL_CHARS)
+        ) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Initials must be a PNG, JPEG, or WebP signature.",
             path: [key],
           });
         }

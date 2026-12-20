@@ -218,7 +218,7 @@ function fillRequired(definition, overrides = {}) {
       date: "2026-08-17",
       time: "15:30",
       operatorsInitials: SAMPLE_SIGNATURE,
-      maintenanceInitials: "JD",
+      maintenanceInitials: SAMPLE_SIGNATURE,
     }),
     true,
   );
@@ -239,13 +239,13 @@ function fillRequired(definition, overrides = {}) {
   const mergedComplete = mergePermitCloseout(mergedPartial, {
     date: "2026-08-17",
     time: "16:00",
-    maintenanceInitials: "JD",
+    maintenanceInitials: SAMPLE_SIGNATURE,
   });
   assert.deepEqual(mergedComplete, {
     date: "2026-08-17",
     time: "16:00",
     operatorsInitials: SAMPLE_SIGNATURE,
-    maintenanceInitials: "JD",
+    maintenanceInitials: SAMPLE_SIGNATURE,
   });
   assert.equal(isPermitCloseoutComplete(mergedComplete), true);
 
@@ -266,7 +266,7 @@ function fillRequired(definition, overrides = {}) {
     intent: "closeout",
     date: "2026-08-17",
     time: "16:00",
-    maintenanceInitials: "JD",
+    maintenanceInitials: SAMPLE_SIGNATURE,
   });
   assert.equal(maintenanceOnly.success, true);
 
@@ -390,6 +390,36 @@ function fillRequired(definition, overrides = {}) {
       String(issue.message).includes("12 hours"),
     ),
   );
+}
+
+{
+  const { createPermitSignOffSchema } = await import(
+    "../../app/lib/permit.schema.ts"
+  );
+  const schema = createPermitSignOffSchema(["operationsRep"]);
+  const ok = schema.safeParse({
+    intent: "sign-off",
+    slotKey: "operationsRep",
+    signature: SAMPLE_SIGNATURE,
+    siteVerified: "on",
+  });
+  assert.equal(ok.success, true);
+
+  const initials = schema.safeParse({
+    intent: "sign-off",
+    slotKey: "operationsRep",
+    signature: "JD",
+    siteVerified: "on",
+  });
+  assert.equal(initials.success, false);
+
+  const tooLong = schema.safeParse({
+    intent: "sign-off",
+    slotKey: "operationsRep",
+    signature: `data:image/png;base64,${"A".repeat(250_001)}`,
+    siteVerified: "on",
+  });
+  assert.equal(tooLong.success, false);
 }
 
 console.log("permit-schema integration tests passed");

@@ -1,7 +1,12 @@
 import { createCookieSessionStorage } from "react-router";
 
+import { resolveSessionSecrets } from "./session-secret.server.ts";
+
 /** Absolute cookie lifetime after login or each sliding refresh (7 days). */
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+
+/** Hard cap from login, even if the 7-day sliding window keeps refreshing. */
+export const SESSION_ABSOLUTE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
 /**
  * Do not rewrite the cookie more often than this. Daily app use still
@@ -10,20 +15,21 @@ export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 export const SESSION_REFRESH_INTERVAL_SECONDS = 60 * 60 * 24;
 
 export const SESSION_TOUCHED_AT_KEY = "touchedAt";
+export const SESSION_CREATED_AT_KEY = "createdAt";
+export const SESSION_VERSION_KEY = "sessionVersion";
 
-function getSessionSecrets(): string[] {
-  const secret = process.env.SESSION_SECRET;
-  if (secret) {
-    return [secret];
+export function isAbsoluteSessionExpired(
+  createdAt: unknown,
+  nowMs = Date.now(),
+): boolean {
+  if (typeof createdAt !== "number" || !Number.isFinite(createdAt)) {
+    return false;
   }
+  return nowMs - createdAt >= SESSION_ABSOLUTE_MAX_AGE_SECONDS * 1000;
+}
 
-  if (process.env.NODE_ENV === "production") {
-    console.warn(
-      "SESSION_SECRET is not set. Set it in Vercel env vars for secure sessions.",
-    );
-  }
-
-  return ["dev-only-change-me"];
+export function cookieSessionVersion(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
 export const sessionStorage = createCookieSessionStorage({
@@ -32,7 +38,7 @@ export const sessionStorage = createCookieSessionStorage({
     httpOnly: true,
     path: "/",
     sameSite: "lax",
-    secrets: getSessionSecrets(),
+    secrets: resolveSessionSecrets(),
     secure: process.env.NODE_ENV === "production",
     maxAge: SESSION_MAX_AGE_SECONDS,
   },
@@ -63,6 +69,10 @@ export async function maybeExtendSession(
   const session = await getSession(request.headers.get("Cookie"));
   const sessionUser = session.get("user") as { id?: string } | undefined;
   if (!sessionUser?.id) {
+    return null;
+  }
+
+  if (isAbsoluteSessionExpired(session.get(SESSION_CREATED_AT_KEY), nowMs)) {
     return null;
   }
 

@@ -32,7 +32,8 @@ export default defineConfig({
         timeout: 120_000,
         env: {
           ...process.env,
-          SESSION_SECRET: process.env.SESSION_SECRET ?? "e2e-test-session-secret",
+          SESSION_SECRET:
+            process.env.SESSION_SECRET ?? "e2e-test-session-secret-32chars!",
         },
       },
 });

@@ -151,7 +151,7 @@ export function InspectionChecklistForm({
       operatorId: "",
       equipmentRef: fixedEquipmentRef || equipmentRef || "",
       notes: "",
-      actions: [],
+      actions: [] as unknown as string,
       sectionSignatures: Object.fromEntries(
         sectionSignatureKeysForDefinition(
           definition,
@@ -164,7 +164,17 @@ export function InspectionChecklistForm({
 
   const responseFields = fields.responses.getFieldset();
   const sectionSignatureFields = fields.sectionSignatures.getFieldset();
-  const actionFields = fields.actions.getFieldList();
+  const actionFields = (
+    fields.actions as unknown as {
+      getFieldList: () => Array<{
+        key?: string;
+        id: string;
+        name: string;
+        errors?: string[];
+        initialValue?: string;
+      }>;
+    }
+  ).getFieldList();
   const isPermit = isPermitInspection(definition);
   const formNoun = isPermit ? "permit" : "inspection";
 
@@ -612,7 +622,6 @@ export function InspectionChecklistForm({
                   size="sm"
                   {...form.insert.getButtonProps({
                     name: fields.actions.name,
-                    defaultValue: "",
                   })}
                 >
                   Add action

@@ -68,11 +68,53 @@ export async function verifyLogin(
   return toAuthUser(user);
 }
 
+export type AuthSessionUser = AuthUser & {
+  sessionVersion: number;
+};
+
+let sessionVersionColumnReady: Promise<void> | null = null;
+
+/** Backwards-compatible column add if migrate was skipped on deploy. */
+export async function ensureUserSessionVersionColumn(): Promise<void> {
+  if (!sessionVersionColumnReady) {
+    sessionVersionColumnReady = ensureUserSessionVersionColumnOnce().catch(
+      (error) => {
+        sessionVersionColumnReady = null;
+        throw error;
+      },
+    );
+  }
+  await sessionVersionColumnReady;
+}
+
+async function ensureUserSessionVersionColumnOnce(): Promise<void> {
+  const prisma = getPrisma();
+  if (!prisma) {
+    return;
+  }
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "session_version" INTEGER NOT NULL DEFAULT 0`,
+  );
+}
+
 export async function findAuthUserById(id: string): Promise<AuthUser | null> {
+  const sessionUser = await findAuthSessionUserById(id);
+  if (!sessionUser) {
+    return null;
+  }
+  const { sessionVersion: _sessionVersion, ...user } = sessionUser;
+  return user;
+}
+
+export async function findAuthSessionUserById(
+  id: string,
+): Promise<AuthSessionUser | null> {
   const prisma = getPrisma();
   if (!prisma) {
     return null;
   }
+
+  await ensureUserSessionVersionColumn();
 
   const user = await prisma.user.findUnique({
     where: { id },
@@ -86,7 +128,13 @@ export async function findAuthUserById(id: string): Promise<AuthUser | null> {
       },
     },
   });
-  return user ? toAuthUser(user) : null;
+  if (!user) {
+    return null;
+  }
+  return {
+    ...toAuthUser(user),
+    sessionVersion: user.sessionVersion ?? 0,
+  };
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -307,7 +355,9 @@ export async function updateManagedUser(args: {
         name,
         email,
         role: primaryRole,
-        ...(passwordHash ? { passwordHash } : {}),
+        ...(passwordHash
+          ? { passwordHash, sessionVersion: { increment: 1 } }
+          : {}),
       },
     }),
   ]);

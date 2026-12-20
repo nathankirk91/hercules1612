@@ -1,7 +1,10 @@
 import type { InspectionDefinition } from "~/lib/inspections";
 
 /** Reject oversized tablet signature data URLs before they hit the database. */
-export const MAX_PERMIT_SIGNATURE_LENGTH = 250_000;
+import { MAX_SIGNATURE_DATA_URL_CHARS } from "./image-data-url.ts";
+
+export const MAX_PERMIT_SIGNATURE_LENGTH = MAX_SIGNATURE_DATA_URL_CHARS;
+
 
 export type PermitFormIssue = {
   path: string;

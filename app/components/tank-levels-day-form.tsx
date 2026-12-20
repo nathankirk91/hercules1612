@@ -15,7 +15,8 @@ import {
   formatMelbourneTime,
   formatMelbourneYmd,
 } from "~/lib/datetime";
-import { tankLevelWarnings } from "~/lib/tank-levels";
+import { SafeImage } from "~/components/safe-image";
+import { MAX_TANK_PHOTO_DATA_URL_CHARS, tankLevelWarnings } from "~/lib/tank-levels";
 import {
   tankDaySaveSchema,
   tankLevelFieldName,
@@ -398,17 +399,18 @@ export function TankLevelsDayForm({
                         <div className="grid gap-1.5">
                           <Label htmlFor={`photo-${row.id}`}>Photo</Label>
                           {row.photoDataUrl ? (
-                            <img
+                            <SafeImage
                               src={row.photoDataUrl}
                               alt={`${row.code} reading photo`}
                               className="max-h-40 w-full rounded-lg object-cover"
+                              maxChars={MAX_TANK_PHOTO_DATA_URL_CHARS}
                             />
                           ) : null}
                           <Input
                             id={`photo-${row.id}`}
                             name={photoName}
                             type="file"
-                            accept="image/*"
+                            accept="image/png,image/jpeg,image/webp"
                             capture="environment"
                             disabled={!canEdit || isSubmitting}
                             className="h-12 text-base file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2"
