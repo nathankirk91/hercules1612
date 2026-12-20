@@ -1,8 +1,10 @@
 import { getPrisma } from "~/lib/db.server";
+import { isAllowedImageDataUrl } from "~/lib/image-data-url";
 import {
   buildTankMonthCsv,
   daysInYearMonth,
   DEFAULT_TANKS,
+  MAX_TANK_PHOTO_DATA_URL_CHARS,
   previousYmd,
   summarizeTankDay,
 } from "~/lib/tank-levels";
@@ -314,6 +316,15 @@ export async function saveTankDayLevels(args: {
       // Undefined = leave; null = clear; non-empty = set.
       let nextPhoto = prior?.photoDataUrl ?? null;
       if (entry.photoDataUrl !== undefined) {
+        if (
+          entry.photoDataUrl &&
+          !isAllowedImageDataUrl(
+            entry.photoDataUrl,
+            MAX_TANK_PHOTO_DATA_URL_CHARS,
+          )
+        ) {
+          throw new Error("Photo must be a PNG, JPEG, or WebP image.");
+        }
         nextPhoto =
           entry.photoDataUrl && entry.photoDataUrl.length > 0
             ? entry.photoDataUrl

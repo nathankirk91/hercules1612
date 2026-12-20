@@ -423,7 +423,9 @@ export default function PermitsManageDetailPage({
           {actionData && "error" in actionData && actionData.error ? (
             <p className="mt-3 text-sm text-destructive">{actionData.error}</p>
           ) : null}
-          {shouldShowInlineManageMessage(actionData) ? (
+          {actionData &&
+          "message" in actionData &&
+          shouldShowInlineManageMessage(actionData) ? (
             <p className="mt-3 text-sm text-emerald-700">{actionData.message}</p>
           ) : null}
         </div>

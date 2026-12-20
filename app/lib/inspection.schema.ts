@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import {
+  isAllowedImageDataUrl,
+  MAX_SIGNATURE_DATA_URL_CHARS,
+} from "~/lib/image-data-url";
+import {
   buildAnswersFromResponses,
   filterQuestionsForContext,
   parseCheckboxAnswer,
@@ -132,7 +136,19 @@ export function createInspectionFormSchema(
   for (const key of signatureShapeKeys) {
     sectionSignatureShape[key] = z.preprocess(
       emptyToUndefined,
-      z.string().min(1, "Please sign or initial this section.").optional(),
+      z
+        .string()
+        .min(1, "Please sign or initial this section.")
+        .max(
+          MAX_SIGNATURE_DATA_URL_CHARS,
+          "That signature is too large to save. Clear it and sign again with a simpler mark.",
+        )
+        .refine(
+          (value) =>
+            isAllowedImageDataUrl(value, MAX_SIGNATURE_DATA_URL_CHARS),
+          "Please sign or initial this section.",
+        )
+        .optional(),
     );
   }
 

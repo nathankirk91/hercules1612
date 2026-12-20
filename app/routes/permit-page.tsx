@@ -28,12 +28,11 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export async function loader({ request, params }: Route.LoaderArgs) {
+  const user = await requireUser(request, `/permits/${params.permitId}`);
   const definition = await getPermitDefinition(params.permitId);
   if (!definition || !definition.isAvailable) {
     throw new Response("Permit not found", { status: 404 });
   }
-
-  const user = await requireUser(request, definition.href);
   const pendingCount = canReviewRuns(user.role)
     ? await countPendingRuns()
     : 0;
@@ -84,12 +83,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
+  const user = await requireUser(request, `/permits/${params.permitId}`);
   const definition = await getPermitDefinition(params.permitId);
   if (!definition || !definition.isAvailable) {
     throw new Response("Permit not found", { status: 404 });
   }
 
-  const user = await requireUser(request, definition.href);
   return handlePermitIssueSubmit({ request, user, definition });
 }
 

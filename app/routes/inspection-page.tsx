@@ -52,6 +52,9 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export async function loader({ request, params }: Route.LoaderArgs) {
+  const url = new URL(request.url);
+  await requireUser(request, url.pathname);
+
   // Legacy /inspections/safe-work-permit URLs redirect to /permits/...
   const maybePermit = await getInspectionDefinition(params.inspectionId);
   if (maybePermit && isPermitInspection(maybePermit)) {
@@ -64,7 +67,6 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   }
 
   const user = await requireUser(request, definition.href);
-  const url = new URL(request.url);
   const shiftParam = url.searchParams.get("shift")?.trim() || null;
   const equipmentParam = url.searchParams.get("equipmentRef")?.trim() || null;
   const equipmentRef =
@@ -152,6 +154,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
+  const user = await requireUser(
+    request,
+    `/inspections/${params.inspectionId}`,
+  );
   const definition = await getInspectionDefinition(params.inspectionId);
   if (!definition || !definition.isAvailable) {
     throw new Response("Inspection not found", { status: 404 });
@@ -159,8 +165,6 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (isPermitInspection(definition)) {
     throw redirect(permitIssueHref(definition));
   }
-
-  const user = await requireUser(request, definition.href);
   const formData = await request.clone().formData();
   if (String(formData.get("intent") ?? "") === "open-record") {
     try {

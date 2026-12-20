@@ -12,6 +12,7 @@ import type { Route } from "./+types/permit-run";
 
 import { pageTitle } from "~/lib/brand";
 import { AppHeader } from "~/components/app-header";
+import { SafeImage } from "~/components/safe-image";
 import { DownloadPdfLink } from "~/components/download-pdf-link";
 import { DatePickerField } from "~/components/date-picker-field";
 import { SignaturePad } from "~/components/signature-pad";
@@ -31,6 +32,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { countPendingRuns } from "~/lib/approvals.server";
 import { requireUser } from "~/lib/auth.server";
 import { formatMelbourneDateTime } from "~/lib/datetime";
+import { MAX_SIGNATURE_DATA_URL_CHARS } from "~/lib/image-data-url";
 import {
   formatLastAnswerDisplay,
   resolvePermitFieldRole,
@@ -515,10 +517,12 @@ export default function PermitRunPage({
                           {person.name}
                         </p>
                         {person.signature ? (
-                          <img
+                          <SafeImage
                             src={person.signature}
                             alt={`${person.name} sign-off`}
                             className="mt-2 h-16 w-auto rounded border border-border/50 bg-white object-contain"
+                            maxChars={MAX_SIGNATURE_DATA_URL_CHARS}
+                            allowHistoricalInitials
                           />
                         ) : (
                           <p className="mt-1 text-xs text-muted-foreground">
@@ -674,20 +678,24 @@ export default function PermitRunPage({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <p className="mb-2 text-sm font-medium">Operators initials</p>
-                    <img
+                    <SafeImage
                       src={run.closeout.operatorsInitials}
                       alt="Operators initials"
                       className="h-20 w-auto rounded border border-border/50 bg-white object-contain"
+                      maxChars={MAX_SIGNATURE_DATA_URL_CHARS}
+                      allowHistoricalInitials
                     />
                   </div>
                   <div>
                     <p className="mb-2 text-sm font-medium">
                       Maintenance initials
                     </p>
-                    <img
+                    <SafeImage
                       src={run.closeout.maintenanceInitials}
                       alt="Maintenance initials"
                       className="h-20 w-auto rounded border border-border/50 bg-white object-contain"
+                      maxChars={MAX_SIGNATURE_DATA_URL_CHARS}
+                      allowHistoricalInitials
                     />
                   </div>
                 </div>
@@ -1096,10 +1104,12 @@ function CloseoutForm({
           <div className="grid gap-2">
             <Label>Operators initials</Label>
             {hasOperators && existing?.operatorsInitials ? (
-              <img
+              <SafeImage
                 src={existing.operatorsInitials}
                 alt="Operators initials"
                 className="h-20 w-auto rounded border border-border/50 bg-white object-contain"
+                maxChars={MAX_SIGNATURE_DATA_URL_CHARS}
+                allowHistoricalInitials
               />
             ) : (
               <SignaturePad
@@ -1119,10 +1129,12 @@ function CloseoutForm({
           <div className="grid gap-2">
             <Label>Maintenance initials</Label>
             {hasMaintenance && existing?.maintenanceInitials ? (
-              <img
+              <SafeImage
                 src={existing.maintenanceInitials}
                 alt="Maintenance initials"
                 className="h-20 w-auto rounded border border-border/50 bg-white object-contain"
+                maxChars={MAX_SIGNATURE_DATA_URL_CHARS}
+                allowHistoricalInitials
               />
             ) : (
               <SignaturePad
@@ -1193,10 +1205,12 @@ function AuthorizationDisplay({
         </p>
       ) : null}
       {!pending && signature ? (
-        <img
+        <SafeImage
           src={signature}
           alt={`${title} initials`}
           className="mt-3 h-16 w-auto rounded border border-border/50 bg-white object-contain"
+          maxChars={MAX_SIGNATURE_DATA_URL_CHARS}
+          allowHistoricalInitials
         />
       ) : null}
     </div>

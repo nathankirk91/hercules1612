@@ -14,6 +14,7 @@ import { Button } from "~/components/ui/button";
 import { Toaster } from "~/components/ui/sonner";
 import { APP_NAME } from "~/lib/brand";
 import { combineHeaders } from "~/lib/headers";
+import { assertSameOriginMutation } from "~/lib/same-origin.server";
 import { maybeExtendSession } from "~/lib/session.server";
 import { getToast } from "~/lib/toast.server";
 import type { Route } from "./+types/root";
@@ -36,6 +37,13 @@ export const links: Route.LinksFunction = () => [
   { rel: "icon", href: "/brand/icon.svg", type: "image/svg+xml" },
   { rel: "shortcut icon", href: "/brand/favicon.ico" },
   { rel: "apple-touch-icon", href: "/brand/apple-touch-icon.png" },
+];
+
+export const middleware: Route.MiddlewareFunction[] = [
+  async ({ request }, next) => {
+    assertSameOriginMutation(request);
+    return next();
+  },
 ];
 
 export async function loader({ request }: Route.LoaderArgs) {

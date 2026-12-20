@@ -124,4 +124,29 @@ assert.equal(tankPhotoFieldName(cuid), `photoDataUrl.${cuid}`);
   }
 }
 
+{
+  const png =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const ok = tankDaySaveSchema.safeParse({
+    day: "2026-11-27",
+    levelKg: { tankA: "10" },
+    photoDataUrl: { tankA: png },
+  });
+  assert.equal(ok.success, true);
+
+  const svg = tankDaySaveSchema.safeParse({
+    day: "2026-11-27",
+    levelKg: { tankA: "10" },
+    photoDataUrl: { tankA: "data:image/svg+xml;base64,PHN2Zy8+" },
+  });
+  assert.equal(svg.success, false);
+
+  const arbitrary = tankDaySaveSchema.safeParse({
+    day: "2026-11-27",
+    levelKg: { tankA: "10" },
+    photoDataUrl: { tankA: "https://evil.example/x.png" },
+  });
+  assert.equal(arbitrary.success, false);
+}
+
 console.log("tank-levels schema integration tests passed");

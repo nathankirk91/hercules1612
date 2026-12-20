@@ -4,8 +4,12 @@ import { FormStrategy } from "remix-auth-form";
 
 import {
   commitSession,
+  cookieSessionVersion,
   getSession,
+  isAbsoluteSessionExpired,
+  SESSION_CREATED_AT_KEY,
   SESSION_TOUCHED_AT_KEY,
+  SESSION_VERSION_KEY,
   sessionStorage,
 } from "~/lib/session.server";
 import {
@@ -15,6 +19,7 @@ import {
   type UserRole,
 } from "~/lib/roles";
 import {
+  findAuthSessionUserById,
   verifyLogin,
   type AuthUser,
 } from "~/lib/user.server";
@@ -44,11 +49,28 @@ export async function getUser(request: Request): Promise<AuthUser | null> {
     return null;
   }
 
-  // Trust the session on each navigation. A DB round-trip here made every
-  // in-app click wait on Supabase; role changes take effect on next login.
+  if (isAbsoluteSessionExpired(session.get(SESSION_CREATED_AT_KEY))) {
+    return null;
+  }
+
+  const live = await findAuthSessionUserById(sessionUser.id);
+  if (!live) {
+    return null;
+  }
+
+  if (
+    live.sessionVersion !==
+    cookieSessionVersion(session.get(SESSION_VERSION_KEY))
+  ) {
+    return null;
+  }
+
   return {
-    ...sessionUser,
-    roles: Array.isArray(sessionUser.roles) ? sessionUser.roles : [],
+    id: live.id,
+    email: live.email,
+    name: live.name,
+    role: live.role,
+    roles: live.roles,
   };
 }
 
@@ -62,6 +84,17 @@ export async function requireUser(
   }
 
   const session = await getSession(request.headers.get("Cookie"));
+  const hadSessionUser = Boolean(
+    (session.get("user") as AuthUser | undefined)?.id,
+  );
+  if (hadSessionUser) {
+    throw redirect("/login", {
+      headers: {
+        "Set-Cookie": await sessionStorage.destroySession(session),
+      },
+    });
+  }
+
   if (returnTo) {
     session.set("returnTo", returnTo);
   }
@@ -121,9 +154,24 @@ export async function requireAdmin(
 export async function createUserSession(request: Request, user: AuthUser) {
   const session = await getSession(request.headers.get("Cookie"));
   const returnTo = (session.get("returnTo") as string | undefined) ?? "/";
+  const live = await findAuthSessionUserById(user.id);
+  const now = Date.now();
   session.unset("returnTo");
-  session.set("user", user);
-  session.set(SESSION_TOUCHED_AT_KEY, Date.now());
+  session.set(
+    "user",
+    live
+      ? {
+          id: live.id,
+          email: live.email,
+          name: live.name,
+          role: live.role,
+          roles: live.roles,
+        }
+      : user,
+  );
+  session.set(SESSION_TOUCHED_AT_KEY, now);
+  session.set(SESSION_CREATED_AT_KEY, now);
+  session.set(SESSION_VERSION_KEY, live?.sessionVersion ?? 0);
 
   return redirect(returnTo, {
     headers: {

@@ -4,6 +4,7 @@ import type { Route } from "./+types/inspection-submission";
 
 import { pageTitle } from "~/lib/brand";
 import { AppHeader } from "~/components/app-header";
+import { SafeImage } from "~/components/safe-image";
 import { DownloadPdfLink } from "~/components/download-pdf-link";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -19,6 +20,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { countPendingRuns } from "~/lib/approvals.server";
 import { requireUser } from "~/lib/auth.server";
 import { formatMelbourneDateTime } from "~/lib/datetime";
+import { MAX_SIGNATURE_DATA_URL_CHARS } from "~/lib/image-data-url";
 import {
   formatLastAnswerDisplay,
   sectionSignatureKey,
@@ -369,7 +371,7 @@ export default function InspectionSubmissionPage({
                         {group.title ? `${group.title} signature` : "Signature"}
                       </p>
                       <div className="mt-2">
-                        <img
+                        <SafeImage
                           src={sectionSignature}
                           alt={
                             group.title
@@ -377,6 +379,8 @@ export default function InspectionSubmissionPage({
                               : "Signature"
                           }
                           className="h-20 w-auto rounded border border-border/50 bg-white object-contain sm:h-28"
+                          maxChars={MAX_SIGNATURE_DATA_URL_CHARS}
+                          allowHistoricalInitials
                         />
                       </div>
                     </div>
@@ -400,10 +404,12 @@ export default function InspectionSubmissionPage({
               <div className="rounded-lg border border-border/70 bg-background/50 p-4">
                 <p className="text-sm font-medium">Operator signature</p>
                 <div className="mt-2">
-                  <img
+                  <SafeImage
                     src={run.signature}
                     alt="Operator signature"
                     className="h-24 w-auto rounded border border-border/50 bg-white object-contain sm:h-32"
+                    maxChars={MAX_SIGNATURE_DATA_URL_CHARS}
+                    allowHistoricalInitials
                   />
                 </div>
               </div>

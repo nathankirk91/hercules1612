@@ -1,5 +1,9 @@
 import { Prisma } from "../../generated/prisma/client";
 import { melbournePermitYearMonth } from "~/lib/datetime";
+import {
+  isAllowedImageDataUrl,
+  MAX_SIGNATURE_DATA_URL_CHARS,
+} from "~/lib/image-data-url";
 import { getPrisma } from "~/lib/db.server";
 import {
   PERMIT_CATEGORY,
@@ -626,6 +630,9 @@ export async function signOffPermitSlot(args: {
   if (!signature) {
     throw new Error("Signature / initials are required.");
   }
+  if (!isAllowedImageDataUrl(signature, MAX_SIGNATURE_DATA_URL_CHARS)) {
+    throw new Error("Please sign or initial.");
+  }
 
   authorization[args.slotKey] = {
     userId: args.userId,
@@ -678,6 +685,14 @@ export async function appendAuthorizedPersonnel(args: {
     .filter((person) => person.name && person.signature);
   if (people.length === 0) {
     throw new Error("Add at least one authorized person with sign-off.");
+  }
+  if (
+    people.some(
+      (person) =>
+        !isAllowedImageDataUrl(person.signature, MAX_SIGNATURE_DATA_URL_CHARS),
+    )
+  ) {
+    throw new Error("Sign-off must be a PNG, JPEG, or WebP signature.");
   }
 
   const existing = await prisma.permitRun.findUnique({
@@ -748,6 +763,19 @@ export async function closePermitRun(args: {
   }
   if (existing.status !== "OPEN") {
     throw new Error("Permit must be fully authorized before close-out.");
+  }
+
+  for (const signature of [
+    args.closeout.operatorsInitials,
+    args.closeout.maintenanceInitials,
+  ]) {
+    const trimmed = signature?.trim() ?? "";
+    if (
+      trimmed &&
+      !isAllowedImageDataUrl(trimmed, MAX_SIGNATURE_DATA_URL_CHARS)
+    ) {
+      throw new Error("Initials must be a PNG, JPEG, or WebP signature.");
+    }
   }
 
   const merged = mergePermitCloseout(

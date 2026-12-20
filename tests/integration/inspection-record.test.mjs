@@ -9,6 +9,9 @@ const { createInspectionSchema } = await import(
   "../../app/lib/inspection.schema.ts"
 );
 
+const SAMPLE_SIGNATURE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
 const before = {
   id: "sec-before",
   title: "Before start",
@@ -91,7 +94,7 @@ const definition = {
     operatorId: "op-1",
     notes: "",
     actions: [],
-    sectionSignatures: { "sec-before": "JD" },
+    sectionSignatures: { "sec-before": SAMPLE_SIGNATURE },
     responses: { "q-tag": "Yes" },
   });
   assert.equal(parsed.success, true);
@@ -99,7 +102,7 @@ const definition = {
     operatorId: "op-1",
     notes: "",
     actions: [],
-    sectionSignatures: { "sec-before": "JD" },
+    sectionSignatures: { "sec-before": SAMPLE_SIGNATURE },
     responses: { "q-tag": "Yes", "q-brake": "" },
   });
   assert.equal(missingAfter.success, true);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isAllowedImageDataUrl } from "~/lib/image-data-url";
 import {
   MAX_TANK_PHOTO_DATA_URL_CHARS,
   normalizeTankCode,
@@ -49,9 +50,9 @@ const optionalPhotoDataUrl = z.preprocess(
     .refine(
       (value) =>
         value == null ||
-        value.startsWith("data:image/") ||
-        value === "",
-      "Photo must be an image.",
+        value === "" ||
+        isAllowedImageDataUrl(value, MAX_TANK_PHOTO_DATA_URL_CHARS),
+      "Photo must be a PNG, JPEG, or WebP image.",
     )
     .nullable()
     .optional(),
