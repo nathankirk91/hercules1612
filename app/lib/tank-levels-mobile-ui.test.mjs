@@ -30,7 +30,7 @@ describe("tank levels checklist day form", () => {
     assert.match(form, /role="progressbar"/);
     assert.match(form, /tankLevelFieldName/);
     assert.match(form, /shouldValidate:\s*"onBlur"/);
-    assert.match(form, /shouldRevalidate:\s*"onBlur"/);
+    assert.match(form, /shouldRevalidate:\s*"onInput"/);
     assert.match(form, /multipart\/form-data/);
   });
 
