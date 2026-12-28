@@ -256,6 +256,49 @@ export function tankLevelWarnings(args: {
   return warnings;
 }
 
+/**
+ * Warnings to show for one tank on the day form. Before the operator has
+ * left the field, server/saved warnings apply; afterwards the entered value
+ * is checked with the same rules the action uses.
+ */
+export function tankLevelDisplayWarnings(args: {
+  savedKg: number | null;
+  /** Raw Level (kg) value captured on blur; undefined until then. */
+  entered?: string;
+  actionWarnings?: string[];
+  capacityKg: number;
+  lowLimitKg?: number | null;
+  highLimitKg?: number | null;
+  yesterdayKg?: number | null;
+}): string[] {
+  const limits = {
+    capacityKg: args.capacityKg,
+    lowLimitKg: args.lowLimitKg,
+    highLimitKg: args.highLimitKg,
+    yesterdayKg: args.yesterdayKg,
+  };
+  if (args.entered === undefined) {
+    if (args.actionWarnings?.length) {
+      return args.actionWarnings;
+    }
+    return args.savedKg == null
+      ? []
+      : tankLevelWarnings({ levelKg: args.savedKg, ...limits });
+  }
+  const raw = args.entered.trim();
+  if (raw === "") {
+    // Blank levels are skipped on save, so the saved reading stays.
+    return args.savedKg == null
+      ? []
+      : tankLevelWarnings({ levelKg: args.savedKg, ...limits });
+  }
+  const levelKg = Number(raw);
+  if (!Number.isInteger(levelKg) || levelKg < 0) {
+    return [];
+  }
+  return tankLevelWarnings({ levelKg, ...limits });
+}
+
 export function canLogTankLevelsToday(_role: TankLevelsUserRole): boolean {
   return true;
 }

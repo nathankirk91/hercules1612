@@ -124,4 +124,20 @@ assert.equal(tankPhotoFieldName(cuid), `photoDataUrl.${cuid}`);
   }
 }
 
+for (const [value, message] of [
+  ["-1", "Level cannot be negative."],
+  ["12.5", "Level must be a whole number of kg."],
+  ["invalid", "Enter a valid level (kg)."],
+]) {
+  const bad = new FormData();
+  bad.set("day", "2026-11-27");
+  bad.set(tankLevelFieldName(cuid), value);
+  bad.set(tankLevelFieldName("other"), "100");
+  const submission = parseWithZod(bad, { schema: tankDaySaveSchema });
+  assert.equal(submission.status, "error");
+  const errors = submission.reply().error ?? {};
+  assert.deepEqual(errors[tankLevelFieldName(cuid)], [message]);
+  assert.equal(errors[tankLevelFieldName("other")], undefined);
+}
+
 console.log("tank-levels schema integration tests passed");

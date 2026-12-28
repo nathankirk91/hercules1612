@@ -4,6 +4,7 @@ import {
   type SubmissionResult,
 } from "@conform-to/react";
 import { parseWithZod } from "@conform-to/zod/v4";
+import { useState, type KeyboardEvent } from "react";
 import { Form, Link, useNavigation } from "react-router";
 
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
@@ -15,7 +16,7 @@ import {
   formatMelbourneTime,
   formatMelbourneYmd,
 } from "~/lib/datetime";
-import { tankLevelWarnings } from "~/lib/tank-levels";
+import { tankLevelDisplayWarnings } from "~/lib/tank-levels";
 import {
   tankDaySaveSchema,
   tankLevelFieldName,
@@ -44,23 +45,18 @@ type Props = {
   warnings?: Record<string, string[]>;
 };
 
-function warningsForRow(
-  row: TankDayRow,
-  actionWarnings: Record<string, string[]>,
-): string[] {
-  if (actionWarnings[row.id]?.length) {
-    return actionWarnings[row.id];
-  }
-  if (row.levelKg == null) {
-    return [];
-  }
-  return tankLevelWarnings({
-    levelKg: row.levelKg,
-    capacityKg: row.capacityKg,
-    lowLimitKg: row.lowLimitKg,
-    highLimitKg: row.highLimitKg,
-    yesterdayKg: row.yesterdayKg,
-  });
+/** Level (kg) value captured when the operator left the field. */
+type BlurredLevel = {
+  day: string;
+  savedKg: number | null;
+  value: string;
+};
+
+const INVALID_LEVEL = "invalid";
+
+function levelInputValue(input: HTMLInputElement): string {
+  // Number inputs report unparseable text (e.g. "-") as an empty value.
+  return input.validity.badInput ? INVALID_LEVEL : input.value;
 }
 
 export function TankLevelsDayForm({
@@ -96,19 +92,76 @@ export function TankLevelsDayForm({
     defaultNote[row.id] = row.note ?? "";
   }
 
+  const [blurredLevels, setBlurredLevels] = useState<
+    Record<string, BlurredLevel>
+  >({});
+
   const [form] = useForm({
     lastResult: lastResult ?? undefined,
-    onValidate({ formData }) {
+    onValidate({ form: formElement, formData }) {
+      for (const row of rows) {
+        const name = tankLevelFieldName(row.id);
+        const input = formElement.elements.namedItem(name);
+        if (input instanceof HTMLInputElement && input.validity.badInput) {
+          formData.set(name, INVALID_LEVEL);
+        }
+      }
       return parseWithZod(formData, { schema: tankDaySaveSchema });
     },
+    onSubmit(event) {
+      const formElement = event.currentTarget;
+      const next: Record<string, BlurredLevel> = {};
+      for (const row of rows) {
+        const input = formElement.elements.namedItem(
+          tankLevelFieldName(row.id),
+        );
+        if (input instanceof HTMLInputElement) {
+          next[row.id] = {
+            day,
+            savedKg: row.levelKg,
+            value: levelInputValue(input),
+          };
+        }
+      }
+      setBlurredLevels(next);
+    },
     shouldValidate: "onBlur",
-    shouldRevalidate: "onBlur",
+    shouldRevalidate: "onInput",
     defaultValue: {
       day,
       levelKg: defaultLevelKg,
       note: defaultNote,
     },
   });
+
+  const fieldErrors = form.allErrors;
+
+  function captureLevel(row: TankDayRow, input: HTMLInputElement) {
+    const value = levelInputValue(input);
+    setBlurredLevels((prev) => ({
+      ...prev,
+      [row.id]: { day, savedKg: row.levelKg, value },
+    }));
+  }
+
+  function handleLevelKeyDown(
+    event: KeyboardEvent<HTMLInputElement>,
+    next: TankDayRow | undefined,
+  ) {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) {
+      return;
+    }
+    event.preventDefault();
+    const input = event.currentTarget;
+    const nextInput = next
+      ? input.form?.elements.namedItem(tankLevelFieldName(next.id))
+      : null;
+    if (nextInput instanceof HTMLInputElement) {
+      nextInput.focus();
+    } else {
+      input.blur();
+    }
+  }
 
   if (complete && (confirmed || isToday)) {
     // Done state: still allow edits via the form below when canEdit.
@@ -279,8 +332,32 @@ export function TankLevelsDayForm({
         ) : (
           <ul className="grid list-none gap-3 p-0">
             {rows.map((row, index) => {
-              const warn = warningsForRow(row, warnings);
+              const blurred = blurredLevels[row.id];
+              const entered =
+                blurred && blurred.day === day && blurred.savedKg === row.levelKg
+                  ? blurred.value
+                  : undefined;
+              const warn = tankLevelDisplayWarnings({
+                savedKg: row.levelKg,
+                entered,
+                actionWarnings: warnings[row.id],
+                capacityKg: row.capacityKg,
+                lowLimitKg: row.lowLimitKg,
+                highLimitKg: row.highLimitKg,
+                yesterdayKg: row.yesterdayKg,
+              });
               const inputName = tankLevelFieldName(row.id);
+              const errors = fieldErrors[inputName] ?? [];
+              const errorId = `level-error-${row.id}`;
+              const warnId = `warn-${row.id}`;
+              const nextRow = rows[index + 1];
+              const describedBy =
+                [
+                  errors.length > 0 ? errorId : null,
+                  warn.length > 0 ? warnId : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined;
               const noteName = tankNoteFieldName(row.id);
               const photoName = `photoFile.${row.id}`;
               const photoHiddenName = tankPhotoFieldName(row.id);
@@ -351,24 +428,35 @@ export function TankLevelsDayForm({
                         name={inputName}
                         type="number"
                         inputMode="numeric"
+                        enterKeyHint={nextRow ? "next" : "done"}
                         min={0}
                         step={1}
                         defaultValue={
                           row.levelKg == null ? "" : String(row.levelKg)
                         }
                         disabled={!canEdit || isSubmitting}
+                        onBlur={(event) =>
+                          captureLevel(row, event.currentTarget)
+                        }
+                        onKeyDown={(event) =>
+                          handleLevelKeyDown(event, nextRow)
+                        }
                         className={cn(
                           "h-14 w-full text-xl tabular-nums",
                           warn.length > 0 && "border-amber-500",
                         )}
                         aria-label={`${row.code} level kg`}
-                        aria-describedby={
-                          warn.length > 0 ? `warn-${row.id}` : undefined
-                        }
+                        aria-invalid={errors.length > 0 || undefined}
+                        aria-describedby={describedBy}
                       />
+                      {errors.length > 0 ? (
+                        <p id={errorId} className="text-sm text-destructive">
+                          {errors.join(" ")}
+                        </p>
+                      ) : null}
                       {warn.length > 0 ? (
                         <ul
-                          id={`warn-${row.id}`}
+                          id={warnId}
                           className="grid gap-1 text-sm text-amber-800 dark:text-amber-300"
                         >
                           {warn.map((text) => (
@@ -379,7 +467,10 @@ export function TankLevelsDayForm({
                     </div>
 
                     <details id={detailsId} className="mt-3">
-                      <summary className="cursor-pointer select-none py-2 text-sm font-medium text-brand-navy">
+                      <summary
+                        tabIndex={-1}
+                        className="cursor-pointer select-none py-2 text-sm font-medium text-brand-navy"
+                      >
                         Note & photo (optional)
                       </summary>
                       <div className="mt-2 grid gap-3">

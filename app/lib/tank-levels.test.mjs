@@ -9,6 +9,7 @@ const {
   highLimitWarning,
   bigJumpWarning,
   tankLevelWarnings,
+  tankLevelDisplayWarnings,
   canLogTankLevelsToday,
   canEditTankLevelsForDay,
   canManageTanks,
@@ -73,6 +74,33 @@ const warns = tankLevelWarnings({
 assert.ok(warns.some((w) => /Over capacity/.test(w)));
 assert.ok(warns.some((w) => /Above high limit/.test(w)));
 assert.ok(warns.some((w) => /Big jump/.test(w)));
+
+{
+  const limits = {
+    capacityKg: 40000,
+    lowLimitKg: 4000,
+    highLimitKg: 36000,
+    yesterdayKg: 10000,
+  };
+  const display = (extra) =>
+    tankLevelDisplayWarnings({ savedKg: null, ...limits, ...extra });
+
+  assert.deepEqual(display({}), []);
+  assert.deepEqual(display({ savedKg: 50000 }), warns);
+  assert.deepEqual(display({ actionWarnings: ["server"] }), ["server"]);
+  // Entered values use the same rules as the server action.
+  assert.deepEqual(display({ entered: "50000" }), warns);
+  assert.deepEqual(
+    display({ savedKg: 50000, actionWarnings: warns, entered: "10000" }),
+    [],
+  );
+  assert.match(display({ entered: "1000" })[0] ?? "", /Below low limit/);
+  assert.deepEqual(display({ entered: "" }), []);
+  assert.deepEqual(display({ savedKg: 50000, entered: "" }), warns);
+  for (const entered of ["-1", "50000.5", "invalid"]) {
+    assert.deepEqual(display({ savedKg: 50000, entered }), []);
+  }
+}
 
 assert.equal(canLogTankLevelsToday("STANDARD"), true);
 assert.equal(canLogTankLevelsToday("APPROVER"), true);
