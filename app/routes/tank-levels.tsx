@@ -13,6 +13,7 @@ import {
   melbourneDateYmd,
   parseYmd,
 } from "~/lib/datetime";
+import { clientSafeErrorMessage } from "~/lib/client-error";
 import { canReviewRuns } from "~/lib/roles";
 import {
   canEditTankLevelsForDay,
@@ -181,15 +182,16 @@ export async function action({ request }: Route.ActionArgs) {
       recordedById: user.id,
     }));
   } catch (error) {
+    console.error("Could not save tank levels", error);
+    const message = clientSafeErrorMessage(error, "Could not save levels.", [
+      "Photo must be a PNG, JPEG, or WebP image.",
+    ]);
     return data(
       {
         result: submission.reply({
-          formErrors: [
-            error instanceof Error ? error.message : "Could not save levels.",
-          ],
+          formErrors: [message],
         }),
-        formError:
-          error instanceof Error ? error.message : "Could not save levels.",
+        formError: message,
         message: null,
         warnings,
       },

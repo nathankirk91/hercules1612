@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 
 import { getPrisma } from "~/lib/db.server";
+import { newPasswordError } from "~/lib/password-policy";
 import type { UserRole } from "~/lib/roles";
 import {
   ensureRolesAndSignOffDefaults,
@@ -219,8 +220,9 @@ export async function createManagedUser(args: {
   if (!email || !email.includes("@")) {
     throw new Error("A valid email is required.");
   }
-  if (!password || password.length < 6) {
-    throw new Error("Password must be at least 6 characters.");
+  const passwordError = newPasswordError(password);
+  if (passwordError) {
+    throw new Error(passwordError);
   }
   if (roleIds.length === 0) {
     throw new Error("Select at least one role.");
@@ -306,8 +308,11 @@ export async function updateManagedUser(args: {
   if (!email || !email.includes("@")) {
     throw new Error("A valid email is required.");
   }
-  if (password && password.length < 6) {
-    throw new Error("Password must be at least 6 characters.");
+  if (password) {
+    const passwordError = newPasswordError(password);
+    if (passwordError) {
+      throw new Error(passwordError);
+    }
   }
   if (roleIds.length === 0) {
     throw new Error("Select at least one role.");

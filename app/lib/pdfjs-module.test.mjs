@@ -82,7 +82,11 @@ assert.equal(
 );
 assert.equal(
   pdfRenderErrorMessage(new Error("Could not load the PDF.")),
-  "Could not load the PDF.",
+  "Could not render PDF.",
+);
+assert.equal(
+  pdfRenderErrorMessage(new Error("password authentication failed")),
+  "Could not render PDF.",
 );
 
 console.log("pdfjs-module tests passed");

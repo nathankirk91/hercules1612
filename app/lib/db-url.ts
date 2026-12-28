@@ -1,7 +1,35 @@
+import { rootCertificates } from "node:tls";
+
+import { SUPABASE_PROD_CA_2021 } from "./supabase-prod-ca.ts";
+
+export type PostgresSslConfig =
+  | false
+  | { rejectUnauthorized: false }
+  | { rejectUnauthorized: true; ca: string[] };
+
+function isLocalHostname(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
+
+function sslNoVerifyEnabled(): boolean {
+  const value = process.env.DATABASE_SSL_NO_VERIFY?.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
+}
+
+/**
+ * Combined trust store: Node public CAs plus the official Supabase Root 2021 CA.
+ * Passing `ca` to Node TLS replaces the default store, so public roots must be
+ * included for non-Supabase hosts and for direct `*.supabase.co` certificates
+ * that already chain to a public CA.
+ */
+export function postgresTlsCaBundle(): string[] {
+  return [...rootCertificates, SUPABASE_PROD_CA_2021];
+}
+
 /**
  * Ensure serverless-friendly query params on DATABASE_URL.
- * - sslmode=no-verify for Supabase/pooler (avoids "self-signed certificate in
- *   certificate chain" with node-pg on Vercel)
+ * - Strip sslmode/sslrootcert so node-pg honours Pool `ssl` (URL sslmode
+ *   overrides the `ssl` object and previously forced no-verify).
  * - connect_timeout for slow cold connects / paused projects
  * - pgbouncer=true on transaction pooler hosts (disables prepared statements)
  */
@@ -13,17 +41,12 @@ export function normalizeDatabaseUrl(connectionString: string): string {
     return connectionString;
   }
 
-  const isLocal =
-    url.hostname === "localhost" ||
-    url.hostname === "127.0.0.1" ||
-    url.hostname === "::1";
-
-  if (!isLocal) {
-    const mode = url.searchParams.get("sslmode");
-    // require/verify-* make node-pg reject Supabase's chain in some runtimes.
-    if (!mode || mode === "require" || mode === "verify-ca" || mode === "verify-full") {
-      url.searchParams.set("sslmode", "no-verify");
-    }
+  if (!isLocalHostname(url.hostname)) {
+    // Keep TLS policy in postgresSslConfig(); URL ssl* params replace Pool ssl.
+    url.searchParams.delete("sslmode");
+    url.searchParams.delete("sslrootcert");
+    url.searchParams.delete("sslcert");
+    url.searchParams.delete("sslkey");
   }
 
   if (!url.searchParams.has("connect_timeout")) {
@@ -42,16 +65,27 @@ export function normalizeDatabaseUrl(connectionString: string): string {
   return url.toString();
 }
 
-/** SSL options for node-pg against hosted Postgres (Supabase pooler). */
-export function postgresSslConfig(connectionString: string): false | { rejectUnauthorized: false } {
+/**
+ * SSL options for node-pg against hosted Postgres.
+ * Default is certificate + hostname verification. Set DATABASE_SSL_NO_VERIFY=1
+ * only as an emergency rollback if Supabase rotates the pooler CA.
+ */
+export function postgresSslConfig(connectionString: string): PostgresSslConfig {
   try {
     const url = new URL(connectionString);
-    const host = url.hostname;
-    if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
+    if (isLocalHostname(url.hostname)) {
       return false;
     }
   } catch {
     // Fall through — assume remote.
   }
-  return { rejectUnauthorized: false };
+
+  if (sslNoVerifyEnabled()) {
+    return { rejectUnauthorized: false };
+  }
+
+  return {
+    rejectUnauthorized: true,
+    ca: postgresTlsCaBundle(),
+  };
 }

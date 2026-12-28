@@ -72,6 +72,13 @@ test.describe("authentication gates", () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
+  test("managers page redirects unauthenticated users to login", async ({
+    page,
+  }) => {
+    await page.goto("/managers");
+    await expect(page).toHaveURL(/\/login/);
+  });
+
   test("tank levels page redirects unauthenticated users to login", async ({
     page,
   }) => {

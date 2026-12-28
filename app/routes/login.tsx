@@ -11,6 +11,13 @@ import {
   createUserSession,
   getUser,
 } from "~/lib/auth.server";
+import {
+  checkLoginRateLimit,
+  clearLoginFailures,
+  clientIpFromRequest,
+  LOGIN_RATE_LIMIT_MESSAGE,
+  recordLoginFailure,
+} from "~/lib/login-rate-limit";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -45,13 +52,34 @@ export async function action({ request }: Route.ActionArgs) {
     );
   }
 
+  const ip = clientIpFromRequest(request);
+  const email = submission.value.email;
+  const throttle = checkLoginRateLimit({ ip, email });
+  if (!throttle.ok) {
+    return data(
+      {
+        error: LOGIN_RATE_LIMIT_MESSAGE,
+        lastResult: submission.reply({
+          formErrors: [LOGIN_RATE_LIMIT_MESSAGE],
+        }),
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(throttle.retryAfterSeconds) },
+      },
+    );
+  }
+
   try {
     const user = await authenticator.authenticate("user-pass", request);
+    clearLoginFailures({ ip, email });
     return createUserSession(request, user);
   } catch (error) {
     if (error instanceof Response) {
       throw error;
     }
+
+    recordLoginFailure({ ip, email });
 
     const message =
       error instanceof Error ? error.message : "Unable to sign in.";

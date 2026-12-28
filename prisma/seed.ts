@@ -12,6 +12,7 @@ import {
   ensureRolesAndSignOffDefaults,
   HSOLENIS_OPERATOR_ROLE_SLUG,
 } from "../app/lib/roles.server";
+import { resolveSeedPassword } from "../app/lib/seed-credentials";
 import { DEFAULT_TANKS } from "../app/lib/tank-levels";
 
 const connectionString = process.env.DATABASE_URL;
@@ -182,10 +183,12 @@ async function main() {
     process.env.SEED_USER_EMAIL ??
     "admin@solenis.local"
   ).toLowerCase();
-  const adminPassword =
-    process.env.SEED_ADMIN_PASSWORD ??
-    process.env.SEED_USER_PASSWORD ??
-    "changeme";
+  const adminPassword = resolveSeedPassword({
+    envPassword:
+      process.env.SEED_ADMIN_PASSWORD ?? process.env.SEED_USER_PASSWORD,
+    nodeEnv: process.env.NODE_ENV,
+    envName: "SEED_ADMIN_PASSWORD",
+  });
 
   await upsertUser({
     email: adminEmail,
@@ -197,8 +200,11 @@ async function main() {
   const operatorEmail = (
     process.env.SEED_OPERATOR_EMAIL ?? "operator@solenis.com"
   ).toLowerCase();
-  const operatorPassword =
-    process.env.SEED_OPERATOR_PASSWORD ?? "changeme";
+  const operatorPassword = resolveSeedPassword({
+    envPassword: process.env.SEED_OPERATOR_PASSWORD,
+    nodeEnv: process.env.NODE_ENV,
+    envName: "SEED_OPERATOR_PASSWORD",
+  });
 
   await upsertUser({
     email: operatorEmail,
@@ -208,7 +214,11 @@ async function main() {
   });
 
   const managerEmail = process.env.SEED_MANAGER_EMAIL?.toLowerCase();
-  const managerPassword = process.env.SEED_MANAGER_PASSWORD ?? "changeme";
+  const managerPassword = resolveSeedPassword({
+    envPassword: process.env.SEED_MANAGER_PASSWORD,
+    nodeEnv: process.env.NODE_ENV,
+    envName: "SEED_MANAGER_PASSWORD",
+  });
   if (managerEmail) {
     await upsertUser({
       email: managerEmail,

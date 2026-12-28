@@ -208,8 +208,8 @@ export default function UsersPage({
                     name="password"
                     type="password"
                     required
-                    minLength={6}
-                    placeholder="At least 6 characters"
+                    minLength={12}
+                    placeholder="At least 12 characters"
                     autoComplete="new-password"
                   />
                 </div>
@@ -350,7 +350,7 @@ export default function UsersPage({
                               id={`password-${managed.id}`}
                               name="password"
                               type="password"
-                              minLength={6}
+                              minLength={12}
                               placeholder="Leave blank to keep current password"
                               autoComplete="new-password"
                             />

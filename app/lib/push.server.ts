@@ -2,6 +2,10 @@ import webpush from "web-push";
 
 import { getPrisma } from "~/lib/db.server";
 import { resolveDeviceName } from "~/lib/device-name";
+import {
+  canAssignPushEndpoint,
+  PUSH_ENDPOINT_OWNED_BY_OTHER_USER,
+} from "~/lib/push-endpoint-ownership";
 import { ensureDefaultNotificationPreferences } from "~/lib/notification-preferences.server";
 import type { NotificationTypeId } from "~/lib/notification-preferences";
 import type { PushDeviceSummary } from "~/lib/push-devices";
@@ -63,10 +67,17 @@ export async function savePushSubscription(args: {
     userAgent: args.userAgent,
   });
 
+  const existing = await prisma.pushSubscription.findUnique({
+    where: { endpoint: args.endpoint },
+    select: { userId: true },
+  });
+  if (!canAssignPushEndpoint(existing?.userId, args.userId)) {
+    throw new Error(PUSH_ENDPOINT_OWNED_BY_OTHER_USER);
+  }
+
   const subscription = await prisma.pushSubscription.upsert({
     where: { endpoint: args.endpoint },
     update: {
-      userId: args.userId,
       p256dh: args.p256dh,
       auth: args.auth,
       userAgent: args.userAgent ?? null,

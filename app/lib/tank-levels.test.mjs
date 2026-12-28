@@ -17,6 +17,7 @@ const {
   parseYearMonth,
   daysInYearMonth,
   buildTankMonthCsv,
+  csvEscape,
   operatorDisplayName,
 } = await import("./tank-levels.ts");
 
@@ -137,6 +138,16 @@ const csv = buildTankMonthCsv({
 assert.match(csv, /^﻿?Date,F114,T454/);
 assert.match(csv, /2026-12-01,1000,/);
 assert.match(csv, /2026-12-02,2000,55000/);
+
+assert.equal(csvEscape("F114"), "F114");
+assert.equal(csvEscape(-5), "-5");
+assert.equal(csvEscape("-12.5"), "-12.5");
+assert.equal(csvEscape("=CMD|'/c calc'!A0"), "'=CMD|'/c calc'!A0");
+assert.equal(csvEscape("+SUM(A1)"), "'+SUM(A1)");
+assert.equal(csvEscape("@SUM(A1)"), "'@SUM(A1)");
+assert.equal(csvEscape("-1+1"), "'-1+1");
+assert.equal(csvEscape("  =1+1"), "'  =1+1");
+assert.equal(csvEscape('=HYPERLINK("http://evil")'), `"'=HYPERLINK(""http://evil"")"`);
 
 assert.equal(
   operatorDisplayName({ name: "Nathan", email: "n@example.com" }),
