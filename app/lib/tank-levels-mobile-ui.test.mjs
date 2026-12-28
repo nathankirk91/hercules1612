@@ -43,6 +43,8 @@ describe("tank levels checklist day form", () => {
     );
 
     assert.match(sw, /addEventListener\(\s*"fetch"/);
+    assert.match(sw, /safeNotificationClickUrl/);
+    assert.match(sw, /self\.location\.origin/);
     assert.match(entry, /serviceWorker\.register\(\s*"\/sw\.js"/);
     assert.match(manifest, /"display"\s*:\s*"standalone"/);
     assert.match(manifest, /"start_url"/);

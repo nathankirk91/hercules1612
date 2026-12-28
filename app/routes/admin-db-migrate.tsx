@@ -50,11 +50,9 @@ export async function action({ request }: Route.ActionArgs) {
       return { ok: true as const, seeded };
     }
   } catch (error) {
+    console.error("Could not apply migrations", error);
     return data(
-      {
-        error:
-          error instanceof Error ? error.message : "Could not apply migrations.",
-      },
+      { error: "Could not apply migrations." },
       { status: 500 },
     );
   }

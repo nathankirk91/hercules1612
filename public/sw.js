@@ -29,9 +29,35 @@ self.addEventListener("push", function (event) {
   );
 });
 
+function safeNotificationClickUrl(raw, origin) {
+  if (typeof raw !== "string") {
+    return "/";
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return "/";
+  }
+  try {
+    const base = new URL(origin);
+    const resolved = new URL(trimmed, base);
+    if (resolved.origin !== base.origin) {
+      return "/";
+    }
+    if (resolved.protocol !== "http:" && resolved.protocol !== "https:") {
+      return "/";
+    }
+    return resolved.pathname + resolved.search + resolved.hash || "/";
+  } catch (error) {
+    return "/";
+  }
+}
+
 self.addEventListener("notificationclick", function (event) {
   console.log("SW: Notification clicked");
-  const url = event.notification.data?.url || "/approvals";
+  const url = safeNotificationClickUrl(
+    event.notification.data?.url || "/approvals",
+    self.location.origin,
+  );
 
   event.waitUntil(
     self.clients

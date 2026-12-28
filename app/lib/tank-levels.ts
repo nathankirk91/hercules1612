@@ -338,12 +338,26 @@ export function daysInYearMonth(year: number, month: number): string[] {
   return days;
 }
 
-/** Escape a CSV cell (Excel-friendly). */
+const PLAIN_NUMBER_RE = /^-?\d+(?:\.\d+)?$/;
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+
+/**
+ * Escape a CSV cell (Excel-friendly). Neutralizes spreadsheet formula prefixes
+ * (`=`, `+`, `-`, `@`) while leaving plain negative numbers unchanged.
+ */
 export function csvEscape(value: string | number | null | undefined): string {
   if (value == null) {
     return "";
   }
-  const text = String(value);
+  let text = String(value);
+  const trimmed = text.trim();
+  if (
+    trimmed &&
+    !PLAIN_NUMBER_RE.test(trimmed) &&
+    FORMULA_PREFIX_RE.test(text.trimStart())
+  ) {
+    text = `'${text}`;
+  }
   if (/[",\n\r]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }

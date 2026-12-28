@@ -3,6 +3,8 @@ import { data } from "react-router";
 import type { Route } from "./+types/push-subscribe";
 
 import { requireReviewer } from "~/lib/auth.server";
+import { clientSafeErrorMessage } from "~/lib/client-error";
+import { PUSH_ENDPOINT_OWNED_BY_OTHER_USER } from "~/lib/push-endpoint-ownership";
 import {
   deletePushSubscription,
   savePushSubscription,
@@ -63,14 +65,19 @@ export async function action({ request }: Route.ActionArgs) {
 
     return { ok: true as const };
   } catch (error) {
+    console.error("Could not update push subscription", error);
+    const ownedByOther =
+      error instanceof Error &&
+      error.message === PUSH_ENDPOINT_OWNED_BY_OTHER_USER;
     return data(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Could not update push subscription.",
+        error: clientSafeErrorMessage(
+          error,
+          "Could not update push subscription.",
+          [PUSH_ENDPOINT_OWNED_BY_OTHER_USER],
+        ),
       },
-      { status: 500 },
+      { status: ownedByOther ? 409 : 500 },
     );
   }
 }

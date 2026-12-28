@@ -76,5 +76,5 @@ export function pdfRenderErrorMessage(cause: unknown): string {
   ) {
     return "Could not render PDF on this device. Use Download to open it.";
   }
-  return cause.message;
+  return "Could not render PDF.";
 }
